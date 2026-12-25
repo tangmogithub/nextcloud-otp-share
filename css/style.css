@@ -1,0 +1,53 @@
+.otp-share-box {
+	max-width: 560px;
+	margin: 2rem auto;
+	padding: 1.5rem;
+}
+
+.otp-share-box form {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+	margin: 1.25rem 0;
+}
+
+.otp-share-box label {
+	display: flex;
+	flex-direction: column;
+	gap: 0.25rem;
+}
+
+.otp-share-hint {
+	opacity: 0.75;
+	font-size: 0.9em;
+}
+
+.otp-share-notice {
+	border-left: 3px solid var(--color-success, #46ba61);
+	padding-left: 0.75rem;
+}
+
+.otp-share-error {
+	border-left: 3px solid var(--color-error, #e9322d);
+	padding-left: 0.75rem;
+}
+
+.otp-share-list {
+	list-style: none;
+	padding: 0;
+}
+
+.otp-share-list li {
+	padding: 0.35rem 0;
+}
+
+.otp-share-sidebar {
+	padding: 1rem;
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.otp-share-sidebar input[type="text"] {
+	width: 100%;
+}
