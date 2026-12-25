@@ -1,0 +1,23 @@
+{
+  "name": "nextcloud-otp-share",
+  "version": "1.0.0",
+  "description": "Share files behind an email one-time code, restricted to allowed email domains",
+  "main": "index.js",
+  "directories": {
+    "lib": "lib",
+    "test": "tests"
+  },
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020 --outfile=js/otp_share-init.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "AGPL-3.0-or-later",
+  "devDependencies": {
+    "@nextcloud/axios": "^2.6.0",
+    "@nextcloud/files": "^4.2.1",
+    "@nextcloud/router": "^3.2.0",
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}
