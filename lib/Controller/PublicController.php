@@ -1,0 +1,296 @@
+<?php
+
+declare(strict_types=1);
+
+/**
+ * SPDX-FileCopyrightText: 2026 OTP Share contributors
+ * SPDX-License-Identifier: AGPL-3.0-or-later
+ */
+
+namespace OCA\OtpShare\Controller;
+
+use OCA\OtpShare\AppInfo\Application;
+use OCA\OtpShare\Db\OtpShareLink;
+use OCA\OtpShare\Service\ConfigService;
+use OCA\OtpShare\Service\ShareService;
+use OCP\AppFramework\Controller;
+use OCP\AppFramework\Http;
+use OCP\AppFramework\Http\Attribute\BruteForceProtection;
+use OCP\AppFramework\Http\Attribute\PublicPage;
+use OCP\AppFramework\Http\Attribute\UseSession;
+use OCP\AppFramework\Http\RedirectResponse;
+use OCP\AppFramework\Http\StreamResponse;
+use OCP\AppFramework\Http\TemplateResponse;
+use OCP\Files\File;
+use OCP\Files\Folder;
+use OCP\IRequest;
+use OCP\ISession;
+use OCP\IURLGenerator;
+
+class PublicController extends Controller {
+	public function __construct(
+		IRequest $request,
+		private ShareService $shareService,
+		private ConfigService $config,
+		private ISession $session,
+		private IURLGenerator $urlGenerator,
+	) {
+		parent::__construct(Application::APP_ID, $request);
+	}
+
+	#[PublicPage]
+	#[UseSession]
+	public function show(string $token, string $path = ''): TemplateResponse {
+		$link = $this->shareService->findValidLink($token);
+		if ($link === null) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+
+		$email = $this->verifiedEmail($link);
+		if ($email === null) {
+			// No file name or metadata is exposed before verification.
+			return $this->render('request', [
+				'token' => $token,
+				'domains' => $this->config->getAllowedDomains(),
+				'message' => $this->session->get('otp_share_message'),
+			]);
+		}
+		$this->session->remove('otp_share_message');
+
+		$node = $this->shareService->resolveSharedNode($link);
+		if ($node === null) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		if ($node instanceof Folder && $path !== '') {
+			$child = $this->shareService->resolveChild($node, $path);
+			if ($child === null) {
+				return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+			}
+			$node = $child;
+		}
+
+		$entries = [];
+		if ($node instanceof Folder) {
+			foreach ($node->getDirectoryListing() as $child) {
+				$childPath = trim($path . '/' . $child->getName(), '/');
+				$entries[] = [
+					'name' => $child->getName(),
+					'isFolder' => $child instanceof Folder,
+					'size' => $child->getSize(),
+					'path' => $childPath,
+					'url' => $child instanceof Folder
+						? $this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token, 'path' => $childPath])
+						: $this->urlGenerator->linkToRoute('otp_share.public.download', ['token' => $token, 'path' => $childPath]),
+				];
+			}
+			usort($entries, static fn (array $a, array $b): int => [$b['isFolder'], $a['name']] <=> [$a['isFolder'], $b['name']]);
+		}
+
+		$this->shareService->audit($link, $email, 'view', $this->request->getRemoteAddress());
+
+		return $this->render('browse', [
+			'token' => $token,
+			'email' => $email,
+			'name' => $node->getName(),
+			'isFolder' => $node instanceof Folder,
+			'path' => $path,
+			'parentPath' => $path === '' ? null : trim(dirname($path), '.'),
+			'entries' => $entries,
+			'parentUrl' => $path === '' ? null : $this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token, 'path' => trim(dirname($path), '.')]),
+			'downloadUrl' => $this->urlGenerator->linkToRoute('otp_share.public.download', ['token' => $token, 'path' => $path]),
+			'zipUrl' => $this->urlGenerator->linkToRoute('otp_share.public.downloadZip', ['token' => $token, 'path' => $path]),
+		]);
+	}
+
+	#[PublicPage]
+	#[UseSession]
+	#[BruteForceProtection(action: 'otp_share_request')]
+	public function requestCode(string $token, string $email = ''): RedirectResponse {
+		$link = $this->shareService->findValidLink($token);
+		if ($link !== null) {
+			$this->shareService->requestCode($link, $email, $this->request->getRemoteAddress());
+			// Remember the address so the verify form can be prefilled.
+			$this->session->set('otp_share_pending_email', strtolower(trim($email)));
+		}
+		// Generic message either way: never reveal whether the address was
+		// accepted or whether the link exists.
+		$this->session->set('otp_share_message', 'sent');
+		return new RedirectResponse($this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token]));
+	}
+
+	#[PublicPage]
+	#[UseSession]
+	#[BruteForceProtection(action: 'otp_share_verify')]
+	public function verifyCode(string $token, string $email = '', string $code = ''): TemplateResponse|RedirectResponse {
+		$link = $this->shareService->findValidLink($token);
+		if ($link === null) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		$verified = $this->shareService->verifyCode($link, $email, $code, $this->request->getRemoteAddress());
+		if ($verified === null) {
+			$response = $this->render('request', [
+				'token' => $token,
+				'domains' => $this->config->getAllowedDomains(),
+				'message' => 'failed',
+				'email' => $email,
+			], Http::STATUS_UNAUTHORIZED);
+			$response->throttle(['action' => 'otp_share_verify']);
+			return $response;
+		}
+
+		$this->session->set($this->sessionKey($link), [
+			'email' => $verified,
+			'expires' => time() + $this->config->getSessionDurationMinutes() * 60,
+		]);
+		return new RedirectResponse($this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token]));
+	}
+
+	#[PublicPage]
+	#[UseSession]
+	public function download(string $token, string $path = ''): StreamResponse|TemplateResponse {
+		$resolved = $this->resolveVerified($token, $path);
+		if ($resolved === null) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		[$link, $email, $node] = $resolved;
+		if (!($node instanceof File)) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		$stream = $node->fopen('rb');
+		if ($stream === false) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		$this->shareService->recordDownload($link, $email, $this->request->getRemoteAddress());
+		$response = new StreamResponse($stream);
+		$response->addHeader('Content-Disposition', 'attachment; filename="' . rawurlencode($node->getName()) . '"');
+		$response->addHeader('Content-Type', $node->getMimeType());
+		$response->addHeader('Content-Length', (string)$node->getSize());
+		return $response;
+	}
+
+	#[PublicPage]
+	#[UseSession]
+	public function downloadZip(string $token, string $path = ''): StreamResponse|TemplateResponse {
+		$resolved = $this->resolveVerified($token, $path);
+		if ($resolved === null) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		[$link, $email, $node] = $resolved;
+		if (!($node instanceof Folder) || !class_exists(\ZipArchive::class)) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+
+		$tmpFile = tempnam(sys_get_temp_dir(), 'otp_share_zip_');
+		if ($tmpFile === false) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+		$zip = new \ZipArchive();
+		if ($zip->open($tmpFile, \ZipArchive::CREATE | \ZipArchive::OVERWRITE) !== true) {
+			@unlink($tmpFile);
+			return $this->render('invalid', ['token' => $token], Http::STATUS_INTERNAL_SERVER_ERROR);
+		}
+
+		$fileCount = 0;
+		$totalBytes = 0;
+		$tooLarge = false;
+		$walk = function (Folder $folder, string $prefix) use (&$walk, $zip, &$fileCount, &$totalBytes, &$tooLarge): void {
+			foreach ($folder->getDirectoryListing() as $child) {
+				if ($tooLarge) {
+					return;
+				}
+				if ($child instanceof Folder) {
+					$walk($child, $prefix . $child->getName() . '/');
+				} elseif ($child instanceof File) {
+					$fileCount++;
+					$totalBytes += $child->getSize();
+					if ($fileCount > ShareService::ZIP_MAX_FILES || $totalBytes > ShareService::ZIP_MAX_BYTES) {
+						$tooLarge = true;
+						return;
+					}
+					$stream = $child->fopen('rb');
+					if ($stream === false) {
+						continue;
+					}
+					$content = stream_get_contents($stream);
+					fclose($stream);
+					if ($content !== false) {
+						$zip->addFromString($prefix . $child->getName(), $content);
+					}
+				}
+			}
+		};
+		$walk($node, '');
+		$zip->close();
+
+		if ($tooLarge) {
+			@unlink($tmpFile);
+			return $this->render('tooLarge', ['token' => $token], Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
+		}
+
+		$this->shareService->recordDownload($link, $email, $this->request->getRemoteAddress());
+		$stream = fopen($tmpFile, 'rb');
+		register_shutdown_function(static function () use ($tmpFile): void {
+			@unlink($tmpFile);
+		});
+		$response = new StreamResponse($stream);
+		$response->addHeader('Content-Disposition', 'attachment; filename="' . rawurlencode($node->getName()) . '.zip"');
+		$response->addHeader('Content-Type', 'application/zip');
+		$response->addHeader('Content-Length', (string)filesize($tmpFile));
+		return $response;
+	}
+
+	/**
+	 * @return array{0: OtpShareLink, 1: string, 2: \OCP\Files\Node}|null
+	 */
+	private function resolveVerified(string $token, string $path): ?array {
+		$link = $this->shareService->findValidLink($token);
+		if ($link === null) {
+			return null;
+		}
+		$email = $this->verifiedEmail($link);
+		if ($email === null) {
+			return null;
+		}
+		$node = $this->shareService->resolveSharedNode($link);
+		if ($node === null) {
+			return null;
+		}
+		if ($path !== '') {
+			if (!($node instanceof Folder)) {
+				return null;
+			}
+			$node = $this->shareService->resolveChild($node, $path);
+			if ($node === null) {
+				return null;
+			}
+		}
+		return [$link, $email, $node];
+	}
+
+	private function verifiedEmail(OtpShareLink $link): ?string {
+		$data = $this->session->get($this->sessionKey($link));
+		if (!is_array($data) || !isset($data['email'], $data['expires'])) {
+			return null;
+		}
+		if ((int)$data['expires'] < time()) {
+			$this->session->remove($this->sessionKey($link));
+			return null;
+		}
+		return (string)$data['email'];
+	}
+
+	private function sessionKey(OtpShareLink $link): string {
+		return 'otp_share_verified_' . $link->getId();
+	}
+
+	private function render(string $state, array $params, int $status = Http::STATUS_OK): TemplateResponse {
+		$params['state'] = $state;
+		$token = (string)($params['token'] ?? '');
+		$params['requestUrl'] = $this->urlGenerator->linkToRoute('otp_share.public.requestCode', ['token' => $token]);
+		$params['verifyUrl'] = $this->urlGenerator->linkToRoute('otp_share.public.verifyCode', ['token' => $token]);
+		$params['pendingEmail'] = $this->session->get('otp_share_pending_email') ?? '';
+		$response = new TemplateResponse(Application::APP_ID, 'public', $params, 'guest');
+		$response->setStatus($status);
+		return $response;
+	}
+}
