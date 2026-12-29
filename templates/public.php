@@ -13,10 +13,45 @@ $step = 3;
 if ($state === 'request') {
 	$step = $pending === '' ? 1 : 2;
 }
+$isViewer = $state === 'browse' && empty($_['isFolder']);
 ?>
+<?php if ($isViewer): ?>
+<div class="otp-share-viewer">
+	<header class="otp-share-viewer-head">
+		<div class="otp-share-viewer-title">
+			<strong><?php p($_['fileName']); ?></strong>
+			<span class="otp-share-viewer-verified"><?php p($l->t('Verified as %s', [$_['verifiedEmail']])); ?></span>
+		</div>
+		<div class="otp-share-viewer-actions">
+			<?php if (!empty($_['parentPath'])): ?>
+				<a class="button" href="<?php p($_['browseUrl'] . '?path=' . urlencode((string)$_['parentPath'])); ?>"><?php p($l->t('Back')); ?></a>
+			<?php endif; ?>
+			<a class="button primary" href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download')); ?></a>
+		</div>
+	</header>
+	<?php $previewKind = $_['previewKind'] ?? null; ?>
+	<?php if (in_array($previewKind, ['image', 'video', 'audio'], true)): ?>
+		<div class="otp-share-viewer-body otp-share-viewer-media">
+			<?php if ($previewKind === 'image'): ?>
+				<img class="otp-share-preview-image" src="<?php p($_['previewUrl']); ?>" alt="<?php p($_['fileName']); ?>">
+			<?php elseif ($previewKind === 'video'): ?>
+				<video class="otp-share-preview-video" controls src="<?php p($_['previewUrl']); ?>"></video>
+			<?php else: ?>
+				<audio class="otp-share-preview-audio" controls src="<?php p($_['previewUrl']); ?>"></audio>
+			<?php endif; ?>
+		</div>
+	<?php elseif ($previewKind === 'pdf' || $previewKind === 'text'): ?>
+		<iframe class="otp-share-viewer-frame" src="<?php p($_['previewUrl'] . ($previewKind === 'pdf' ? '#zoom=page-width' : '')); ?>"<?php if ($previewKind === 'text'): ?> sandbox=""<?php endif; ?> title="<?php p($l->t('Preview')); ?>"></iframe>
+	<?php else: ?>
+		<div class="otp-share-viewer-body">
+			<p class="otp-share-preview-none"><?php p($l->t('No preview is available for this file. Use Download to open it.')); ?></p>
+		</div>
+	<?php endif; ?>
+</div>
+<?php else: ?>
 <div class="otp-share-box<?php p($state === 'browse' ? ' otp-share-box-wide' : ''); ?>">
 	<h2><?php p($l->t('OTP Share')); ?></h2>
-	<?php if ($state === 'request' || $state === 'browse'): ?>
+	<?php if ($state === 'request'): ?>
 		<ol class="otp-share-steps" aria-label="<?php p($l->t('Verification steps')); ?>">
 			<li class="<?php p($step === 1 ? 'is-current' : 'is-done'); ?>"><?php p($l->t('1. Enter email')); ?></li>
 			<li class="<?php p($step === 2 ? 'is-current' : ($step > 2 ? 'is-done' : '')); ?>"><?php p($l->t('2. Receive code')); ?></li>
@@ -34,79 +69,50 @@ if ($state === 'request') {
 			<p><?php p($_['publicIntro']); ?></p>
 			<form method="post" action="<?php p($_['requestUrl']); ?>">
 				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-				<label for="otp-share-email"><?php p($l->t('Your email address')); ?></label>
-				<input id="otp-share-email" type="email" name="email" required autocomplete="email" placeholder="name@example.com" autofocus>
-				<button type="submit" class="primary otp-share-primary"><?php p($l->t('Send code to this email')); ?></button>
+				<label for="otp-email"><?php p($l->t('Email address')); ?></label>
+				<input id="otp-email" type="email" name="email" required autocomplete="email" placeholder="<?php p($l->t('you@company.com')); ?>">
+				<button type="submit" class="primary"><?php p($l->t('Send code')); ?></button>
 			</form>
-			<p class="otp-share-hint"><?php p($_['publicHelp']); ?></p>
 		<?php else: ?>
-			<h3><?php p($l->t('Enter the code from your email')); ?></h3>
-			<?php if (($_['message'] ?? null) === 'failed'): ?>
-				<p class="otp-share-error"><?php p($l->t('The code was not accepted. Request a new code and try again.')); ?></p>
-			<?php else: ?>
-				<p class="otp-share-notice"><?php p($l->t('If the address is approved, a code has been sent. Check your inbox, including the spam folder.')); ?></p>
+			<h3><?php p($l->t('Enter the code')); ?></h3>
+			<p><?php p($l->t('We sent a code to %s. It is valid for a few minutes.', [$pending])); ?></p>
+			<?php if (!empty($_['codeError'])): ?>
+				<p class="otp-share-error"><?php p($_['codeError']); ?></p>
 			<?php endif; ?>
 			<form method="post" action="<?php p($_['verifyUrl']); ?>">
 				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-				<input type="hidden" name="email" value="<?php p($pending); ?>">
-				<p class="otp-share-hint"><?php p($l->t('Code sent to %s', [$pending])); ?></p>
-				<label for="otp-share-code"><?php p($l->t('One-time code')); ?></label>
-				<input id="otp-share-code" class="otp-share-code-input" type="text" name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" autofocus>
-				<button type="submit" class="primary otp-share-primary"><?php p($l->t('Open shared file')); ?></button>
+				<label for="otp-code"><?php p($l->t('Verification code')); ?></label>
+				<input id="otp-code" type="text" name="code" required inputmode="numeric" autocomplete="one-time-code" placeholder="<?php p($l->t('123456')); ?>">
+				<button type="submit" class="primary"><?php p($l->t('Verify and open')); ?></button>
 			</form>
-			<div class="otp-share-secondary-actions">
-				<form method="post" action="<?php p($_['requestUrl']); ?>" class="otp-share-secondary-form">
-					<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-					<input type="hidden" name="email" value="<?php p($pending); ?>">
-					<button type="submit" class="otp-share-secondary"><?php p($l->t('Send a new code')); ?></button>
-				</form>
-				<form method="post" action="<?php p($_['changeEmailUrl']); ?>" class="otp-share-secondary-form">
-					<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-					<button type="submit" class="otp-share-secondary"><?php p($l->t('Use a different email')); ?></button>
-				</form>
-			</div>
-			<p class="otp-share-hint"><?php p($_['publicHelp']); ?></p>
+			<p class="otp-share-hint">
+				<a href="<?php p($_['changeEmailUrl']); ?>"><?php p($l->t('Use a different email address')); ?></a>
+				· <?php p($l->t('Did not get a code? Check your spam folder, then request a new one.')); ?>
+			</p>
+			<form method="post" action="<?php p($_['requestUrl']); ?>">
+				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+				<input type="hidden" name="email" value="<?php p($pending); ?>">
+				<button type="submit"><?php p($l->t('Send a new code')); ?></button>
+			</form>
 		<?php endif; ?>
 	<?php elseif ($state === 'browse'): ?>
-		<p class="otp-share-hint"><?php p($l->t('Verified as %s', [$_['email']])); ?></p>
-		<div class="otp-share-file-head">
-			<h3><?php p($_['isFolder'] ? '📁 ' : '📄 '); ?><?php p($_['name']); ?></h3>
-			<?php if (!$_['isFolder']): ?>
-				<a class="button primary" href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download')); ?></a>
-			<?php endif; ?>
-		</div>
-		<?php if ($_['parentPath'] !== null): ?>
-			<p><a href="<?php p($_['parentUrl']); ?>"><?php p($l->t('← Back')); ?></a></p>
+		<p class="otp-share-verified"><?php p($l->t('Verified as %s', [$_['verifiedEmail']])); ?></p>
+		<h3><?php p($_['fileName']); ?></h3>
+		<?php if (!empty($_['parentPath'])): ?>
+			<p><a class="button" href="<?php p($_['browseUrl'] . '?path=' . urlencode((string)$_['parentPath'])); ?>"><?php p($l->t('Back')); ?></a></p>
 		<?php endif; ?>
-		<?php if ($_['isFolder']): ?>
-			<p><a class="button" href="<?php p($_['zipUrl']); ?>"><?php p($l->t('Download folder as ZIP')); ?></a></p>
-			<?php if (empty($_['entries'])): ?>
-				<p><?php p($l->t('This folder is empty.')); ?></p>
-			<?php else: ?>
-				<ul class="otp-share-list">
-					<?php foreach ($_['entries'] as $entry): ?>
-						<li>
-							<a href="<?php p($entry['url']); ?>"><?php p($entry['isFolder'] ? '📁 ' : '📄 '); ?><?php p($entry['name']); ?></a>
-							<?php if (!$entry['isFolder']): ?>
-								<span class="otp-share-hint">(<?php p(number_format((int)$entry['size'])); ?> B)</span>
-							<?php endif; ?>
-						</li>
-					<?php endforeach; ?>
-				</ul>
-			<?php endif; ?>
-		<?php elseif (($_['previewKind'] ?? null) === 'image'): ?>
-			<div class="otp-share-preview"><img src="<?php p($_['previewUrl']); ?>" alt="<?php p($_['name']); ?>"></div>
-		<?php elseif (($_['previewKind'] ?? null) === 'pdf' || ($_['previewKind'] ?? null) === 'text'): ?>
-			<div class="otp-share-preview"><iframe src="<?php p($_['previewUrl']); ?>" title="<?php p($_['name']); ?>"<?php if (($_['previewKind'] ?? null) === 'text'): ?> sandbox=""<?php endif; ?>></iframe></div>
-		<?php elseif (($_['previewKind'] ?? null) === 'video'): ?>
-			<div class="otp-share-preview"><video controls preload="metadata" src="<?php p($_['previewUrl']); ?>"></video></div>
-		<?php elseif (($_['previewKind'] ?? null) === 'audio'): ?>
-			<div class="otp-share-preview"><audio controls preload="metadata" src="<?php p($_['previewUrl']); ?>"></audio></div>
-		<?php else: ?>
-			<div class="otp-share-preview otp-share-preview-none">
-				<p><?php p($l->t('Preview is not available for this file type.')); ?></p>
-				<p class="otp-share-hint"><?php p($l->t('Download the file to open it on your device.')); ?></p>
-			</div>
-		<?php endif; ?>
+		<p><a class="button primary" href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download folder (ZIP)')); ?></a></p>
+		<table class="otp-share-files">
+			<thead><tr><th><?php p($l->t('Name')); ?></th><th><?php p($l->t('Size')); ?></th></tr></thead>
+			<tbody>
+			<?php foreach (($_['entries'] ?? []) as $entry): ?>
+				<tr>
+					<td><?php if ($entry['isFolder']): ?>📁<?php else: ?>📄<?php endif; ?> <a href="<?php p($_['browseUrl'] . '?path=' . urlencode((string)$entry['path'])); ?>"><?php p($entry['name']); ?></a></td>
+					<td><?php p($entry['size']); ?></td>
+				</tr>
+			<?php endforeach; ?>
+			</tbody>
+		</table>
 	<?php endif; ?>
 </div>
+<?php endif; ?>
