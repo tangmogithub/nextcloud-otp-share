@@ -3,6 +3,13 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.1.2] - 2026-12-29
+
+### Fixed
+
+- Management page no longer fails with "CSRF check failed" when opened
+  from the app navigation (NoCSRFRequired on the page controller)
+
 ## [1.1.1] - 2026-12-29
 
 ### Fixed
