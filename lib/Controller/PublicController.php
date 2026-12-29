@@ -80,9 +80,7 @@ class PublicController extends Controller {
 					'isFolder' => $child instanceof Folder,
 					'size' => $child->getSize(),
 					'path' => $childPath,
-					'url' => $child instanceof Folder
-						? $this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token, 'path' => $childPath])
-						: $this->urlGenerator->linkToRoute('otp_share.public.download', ['token' => $token, 'path' => $childPath]),
+					'url' => $this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token, 'path' => $childPath]),
 				];
 			}
 			usort($entries, static fn (array $a, array $b): int => [$b['isFolder'], $a['name']] <=> [$a['isFolder'], $b['name']]);
@@ -100,6 +98,9 @@ class PublicController extends Controller {
 			'entries' => $entries,
 			'parentUrl' => $path === '' ? null : $this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token, 'path' => trim(dirname($path), '.')]),
 			'downloadUrl' => $this->urlGenerator->linkToRoute('otp_share.public.download', ['token' => $token, 'path' => $path]),
+			'previewUrl' => $this->urlGenerator->linkToRoute('otp_share.public.preview', ['token' => $token, 'path' => $path]),
+			'previewKind' => $node instanceof File ? self::previewKind($node->getMimeType()) : null,
+			'mimeType' => $node instanceof File ? $node->getMimeType() : null,
 			'zipUrl' => $this->urlGenerator->linkToRoute('otp_share.public.downloadZip', ['token' => $token, 'path' => $path]),
 		]);
 	}
@@ -169,6 +170,43 @@ class PublicController extends Controller {
 		$response->addHeader('Content-Type', $node->getMimeType());
 		$response->addHeader('Content-Length', (string)$node->getSize());
 		return $response;
+	}
+
+	#[PublicPage]
+	#[UseSession]
+	#[NoCSRFRequired]
+	public function preview(string $token, string $path = ''): StreamResponse|TemplateResponse {
+		$resolved = $this->resolveVerified($token, $path);
+		if ($resolved === null) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		[, , $node] = $resolved;
+		if (!($node instanceof File) || self::previewKind($node->getMimeType()) === null) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		$stream = $node->fopen('rb');
+		if ($stream === false) {
+			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
+		}
+		$response = new StreamResponse($stream);
+		$response->addHeader('Content-Disposition', 'inline; filename="' . rawurlencode($node->getName()) . '"');
+		$response->addHeader('Content-Type', $node->getMimeType());
+		$response->addHeader('Content-Length', (string)$node->getSize());
+		$response->addHeader('X-Content-Type-Options', 'nosniff');
+		$response->addHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+		return $response;
+	}
+
+	private static function previewKind(string $mimeType): ?string {
+		$mimeType = strtolower(trim(explode(';', $mimeType)[0]));
+		return match (true) {
+			str_starts_with($mimeType, 'image/') => 'image',
+			$mimeType === 'application/pdf' => 'pdf',
+			str_starts_with($mimeType, 'video/') => 'video',
+			str_starts_with($mimeType, 'audio/') => 'audio',
+			$mimeType === 'text/plain', $mimeType === 'text/markdown' => 'text',
+			default => null,
+		};
 	}
 
 	#[PublicPage]
