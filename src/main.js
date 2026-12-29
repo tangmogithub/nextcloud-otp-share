@@ -18,12 +18,14 @@ class OtpShareSidebarTab extends HTMLElement {
 		this._links = []
 		this._createdUrl = ''
 		this._error = ''
+		this._audit = {}
 	}
 
 	set node(value) {
 		this._node = value
 		this._createdUrl = ''
 		this._error = ''
+		this._audit = {}
 		this.render()
 		this.loadLinks()
 	}
@@ -54,6 +56,24 @@ class OtpShareSidebarTab extends HTMLElement {
 			this._error = 'Could not load OTP links.'
 		}
 		this.render()
+	}
+
+	async loadAudit(id) {
+		if (this._audit[id]) {
+			return
+		}
+		try {
+			const { data } = await axios.get(generateUrl(`/apps/otp_share/api/links/${id}/audit`))
+			this._audit[id] = data.entries ?? []
+		} catch (e) {
+			this._audit[id] = []
+			this._error = 'Could not load history.'
+		}
+		this.render()
+		const details = this.querySelector(`details[data-audit="${id}"]`)
+		if (details) {
+			details.open = true
+		}
 	}
 
 	async createLink() {
@@ -93,7 +113,7 @@ class OtpShareSidebarTab extends HTMLElement {
 			const revoke = link.revoked
 				? ''
 				: `<button type="button" data-revoke="${link.id}">Revoke</button>`
-			return `<li>#${link.id} · ${status} · ${link.downloadCount} download(s) ${revoke}</li>`
+			return `<li>#${link.id} · ${status} · ${link.downloadCount} download(s) ${revoke}<details data-audit="${link.id}"><summary>History</summary><ul class="otp-share-audit-list"></ul></details></li>`
 		}).join('')
 
 		this.innerHTML = `
@@ -126,6 +146,42 @@ class OtpShareSidebarTab extends HTMLElement {
 		this.querySelector('[data-create]')?.addEventListener('click', () => this.createLink())
 		this.querySelectorAll('[data-revoke]').forEach((button) => {
 			button.addEventListener('click', () => this.revokeLink(button.dataset.revoke))
+		})
+
+		const auditLabels = {
+			code_requested: 'Code requested',
+			verified: 'Verified',
+			verify_failed: 'Verification failed',
+			verify_locked: 'Verification locked',
+			view: 'Viewed',
+			download: 'Downloaded',
+			code_request_rejected: 'Code request rejected',
+		}
+		this.querySelectorAll('details[data-audit]').forEach((details) => {
+			const id = details.dataset.audit
+			const list = details.querySelector('.otp-share-audit-list')
+			const entries = this._audit[id]
+			if (list && entries) {
+				list.textContent = ''
+				if (entries.length === 0) {
+					const li = document.createElement('li')
+					li.textContent = 'No activity yet.'
+					list.appendChild(li)
+				}
+				entries.slice(0, 20).forEach((entry) => {
+					const li = document.createElement('li')
+					const when = entry.createdAt ? new Date(entry.createdAt * 1000).toLocaleString() : (entry.created_at ?? entry.timestamp ?? entry.time ?? '')
+					const event = entry.event ?? entry.action ?? entry.type ?? ''
+					const label = auditLabels[event] ?? event
+					li.textContent = [when, label, entry.email].filter(Boolean).join(' \u00b7 ')
+					list.appendChild(li)
+				})
+			}
+			details.addEventListener('toggle', () => {
+				if (details.open && !this._audit[id]) {
+					this.loadAudit(id)
+				}
+			})
 		})
 	}
 }
