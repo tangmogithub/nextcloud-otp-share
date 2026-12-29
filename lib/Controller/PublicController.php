@@ -19,6 +19,7 @@ use OCP\AppFramework\Http\Attribute\BruteForceProtection;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\Attribute\UseSession;
+use OCP\AppFramework\Http\ContentSecurityPolicy;
 use OCP\AppFramework\Http\RedirectResponse;
 use OCP\AppFramework\Http\StreamResponse;
 use OCP\AppFramework\Http\TemplateResponse;
@@ -150,6 +151,14 @@ class PublicController extends Controller {
 
 	#[PublicPage]
 	#[UseSession]
+	public function changeEmail(string $token): RedirectResponse {
+		$this->session->remove('otp_share_pending_email');
+		$this->session->remove('otp_share_message');
+		return new RedirectResponse($this->urlGenerator->linkToRoute('otp_share.public.show', ['token' => $token]));
+	}
+
+	#[PublicPage]
+	#[UseSession]
 	#[NoCSRFRequired]
 	public function download(string $token, string $path = ''): StreamResponse|TemplateResponse {
 		$resolved = $this->resolveVerified($token, $path);
@@ -193,6 +202,10 @@ class PublicController extends Controller {
 		$response->addHeader('Content-Type', $node->getMimeType());
 		$response->addHeader('Content-Length', (string)$node->getSize());
 		$response->addHeader('X-Content-Type-Options', 'nosniff');
+		// Nextcloud's default CSP for streamed responses is
+		// frame-ancestors 'none', which makes Chrome refuse to render
+		// the preview (PDF viewer included) inside our own iframe.
+		$response->setContentSecurityPolicy(new ContentSecurityPolicy());
 		if (self::previewKind($node->getMimeType()) === 'text') {
 			$response->addHeader('Content-Security-Policy', "default-src 'none'; sandbox");
 		}
@@ -332,6 +345,10 @@ class PublicController extends Controller {
 		$token = (string)($params['token'] ?? '');
 		$params['requestUrl'] = $this->urlGenerator->linkToRoute('otp_share.public.requestCode', ['token' => $token]);
 		$params['verifyUrl'] = $this->urlGenerator->linkToRoute('otp_share.public.verifyCode', ['token' => $token]);
+		$params['changeEmailUrl'] = $this->urlGenerator->linkToRoute('otp_share.public.changeEmail', ['token' => $token]);
+		$params['publicHeading'] = $this->config->getPublicHeading();
+		$params['publicIntro'] = $this->config->getPublicIntro();
+		$params['publicHelp'] = $this->config->getPublicHelp();
 		$params['pendingEmail'] = $this->session->get('otp_share_pending_email') ?? '';
 		$response = new TemplateResponse(Application::APP_ID, 'public', $params, 'guest');
 		$response->setStatus($status);
