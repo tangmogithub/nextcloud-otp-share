@@ -9,6 +9,7 @@ declare(strict_types=1);
 
 namespace OCA\OtpShare\Settings;
 
+use OCA\OtpShare\Service\ConfigService;
 use OCP\Settings\DeclarativeSettingsTypes;
 use OCP\Settings\IDeclarativeSettingsForm;
 
@@ -35,6 +36,30 @@ class AdminSettings implements IDeclarativeSettingsForm {
 					'type' => DeclarativeSettingsTypes::TEXT,
 					'placeholder' => 'example.org',
 					'default' => '',
+				],
+				[
+					'id' => 'public_heading',
+					'title' => 'Public page heading',
+					'description' => 'Shown on the public share page. Use {domains} for the allowed domains. Leave empty to use the default.',
+					'type' => DeclarativeSettingsTypes::TEXT,
+					'placeholder' => ConfigService::DEFAULT_PUBLIC_HEADING,
+					'default' => ConfigService::DEFAULT_PUBLIC_HEADING,
+				],
+				[
+					'id' => 'public_intro',
+					'title' => 'Public page introduction',
+					'description' => 'Shown on the public share page. Use {domains} for the allowed domains. Leave empty to use the default.',
+					'type' => DeclarativeSettingsTypes::TEXT,
+					'placeholder' => ConfigService::DEFAULT_PUBLIC_INTRO,
+					'default' => ConfigService::DEFAULT_PUBLIC_INTRO,
+				],
+				[
+					'id' => 'public_help',
+					'title' => 'Public page help text',
+					'description' => 'Shown on the public share page. Use {domains} for the allowed domains. Leave empty to use the default.',
+					'type' => DeclarativeSettingsTypes::TEXT,
+					'placeholder' => ConfigService::DEFAULT_PUBLIC_HELP,
+					'default' => ConfigService::DEFAULT_PUBLIC_HELP,
 				],
 				[
 					'id' => 'otp_length',
