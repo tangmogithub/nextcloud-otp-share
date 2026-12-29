@@ -3,6 +3,13 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.0.2] - 2026-12-29
+
+### Fixed
+
+- Public link page no longer fails with "CSRF check failed" when opened
+  while logged in (NoCSRFRequired on show/download endpoints)
+
 ## [1.0.1] - 2026-12-29
 
 ### Changed
