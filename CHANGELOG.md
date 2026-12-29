@@ -3,6 +3,13 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.1.1] - 2026-12-29
+
+### Fixed
+
+- PDF preview no longer blocked by Chrome: the sandboxed iframe and
+  sandbox CSP header are now applied to text previews only
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
