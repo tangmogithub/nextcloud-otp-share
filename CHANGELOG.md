@@ -3,6 +3,24 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.1.0] - 2026-12-29
+
+### Added
+
+- Inline preview after verification for images, PDF, video, audio and
+  text files, with download still available; other file types show a
+  clear download-to-open state
+- Management page (app navigation) listing your OTP links with status,
+  expiry, download count, per-link audit history and revoke
+- Owner-only audit endpoint: GET /api/links/{id}/audit
+
+### Changed
+
+- Public verification page redesigned with a clear three-step indicator,
+  full-width inputs and a prominent primary action
+- Folder entries now open the file page (preview + download) instead of
+  downloading immediately
+
 ## [1.0.2] - 2026-12-29
 
 ### Fixed
