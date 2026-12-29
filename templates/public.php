@@ -20,45 +20,47 @@ $token = $_['token'] ?? '';
 		<p><?php p($l->t('This folder is too large to download as ZIP. Please download the files individually.')); ?></p>
 
 	<?php elseif ($state === 'request'): ?>
-		<p>
-			<?php p($l->t('This file is shared with people who can read email at an approved domain. Enter your email address to receive a one-time code.')); ?>
-		</p>
-		<?php if (!empty($_['domains'])): ?>
-			<p class="otp-share-hint">
-				<?php p($l->t('Approved domains: %s', [implode(', ', $_['domains'])])); ?>
+		<?php $pending = $_['email'] ?? $_['pendingEmail'] ?? ''; ?>
+		<?php if ($pending === ''): ?>
+			<p>
+				<?php p($l->t('This file is shared with people who can read email at an approved domain. Enter your email address to receive a one-time code.')); ?>
 			</p>
+			<?php if (!empty($_['domains'])): ?>
+				<p class="otp-share-hint">
+					<?php p($l->t('Approved domains: %s', [implode(', ', $_['domains'])])); ?>
+				</p>
+			<?php endif; ?>
+			<form method="post" action="<?php p($_['requestUrl']); ?>">
+				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+				<label>
+					<?php p($l->t('Email address')); ?>
+					<input type="email" name="email" required autocomplete="email" autofocus>
+				</label>
+				<button type="submit" class="primary"><?php p($l->t('Send code')); ?></button>
+			</form>
+		<?php else: ?>
+			<?php if (($_['message'] ?? null) === 'failed'): ?>
+				<p class="otp-share-error"><?php p($l->t('The code was not accepted. Request a new code and try again.')); ?></p>
+			<?php else: ?>
+				<p class="otp-share-notice"><?php p($l->t('If the address is approved, a code has been sent. Check your inbox.')); ?></p>
+			<?php endif; ?>
+			<form method="post" action="<?php p($_['verifyUrl']); ?>">
+				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+				<input type="hidden" name="email" value="<?php p($pending); ?>">
+				<p class="otp-share-hint"><?php p($l->t('Code sent to %s', [$pending])); ?></p>
+				<label>
+					<?php p($l->t('One-time code')); ?>
+					<input type="text" name="code" required inputmode="numeric" autocomplete="one-time-code"
+						pattern="[0-9]*" maxlength="10" autofocus>
+				</label>
+				<button type="submit" class="primary"><?php p($l->t('Open shared file')); ?></button>
+			</form>
+			<form method="post" action="<?php p($_['requestUrl']); ?>">
+				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+				<input type="hidden" name="email" value="<?php p($pending); ?>">
+				<button type="submit"><?php p($l->t('Send a new code')); ?></button>
+			</form>
 		<?php endif; ?>
-
-		<?php if (($_['message'] ?? null) === 'sent'): ?>
-			<p class="otp-share-notice"><?php p($l->t('If the address is approved, a code has been sent. Check your inbox.')); ?></p>
-		<?php elseif (($_['message'] ?? null) === 'failed'): ?>
-			<p class="otp-share-error"><?php p($l->t('The code was not accepted. Request a new code and try again.')); ?></p>
-		<?php endif; ?>
-
-		<form method="post" action="<?php p($_['requestUrl']); ?>">
-			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-			<label>
-				<?php p($l->t('Email address')); ?>
-				<input type="email" name="email" required autocomplete="email"
-					value="<?php p($_['email'] ?? $_['pendingEmail'] ?? ''); ?>">
-			</label>
-			<button type="submit" class="primary"><?php p($l->t('Send code')); ?></button>
-		</form>
-
-		<form method="post" action="<?php p($_['verifyUrl']); ?>">
-			<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-			<label>
-				<?php p($l->t('Email address')); ?>
-				<input type="email" name="email" required autocomplete="email"
-					value="<?php p($_['email'] ?? $_['pendingEmail'] ?? ''); ?>">
-			</label>
-			<label>
-				<?php p($l->t('One-time code')); ?>
-				<input type="text" name="code" required inputmode="numeric" autocomplete="one-time-code"
-					pattern="[0-9]*" maxlength="10">
-			</label>
-			<button type="submit" class="primary"><?php p($l->t('Open shared file')); ?></button>
-		</form>
 
 	<?php elseif ($state === 'browse'): ?>
 		<p class="otp-share-hint">
