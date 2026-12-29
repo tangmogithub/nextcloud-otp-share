@@ -14,7 +14,7 @@ if ($state === 'request') {
 	$step = $pending === '' ? 1 : 2;
 }
 ?>
-<div class="otp-share-box">
+<div class="otp-share-box<?php p($state === 'browse' ? ' otp-share-box-wide' : ''); ?>">
 	<h2><?php p($l->t('OTP Share')); ?></h2>
 	<?php if ($state === 'request' || $state === 'browse'): ?>
 		<ol class="otp-share-steps" aria-label="<?php p($l->t('Verification steps')); ?>">
@@ -30,18 +30,15 @@ if ($state === 'request') {
 		<p class="otp-share-error"><?php p($l->t('This folder is too large to download as ZIP. Please download the files individually.')); ?></p>
 	<?php elseif ($state === 'request'): ?>
 		<?php if ($pending === ''): ?>
-			<h3><?php p($l->t('This file is shared with email verification')); ?></h3>
-			<p><?php p($l->t('Enter your email address and we will send you a one-time code to open the file.')); ?></p>
-			<?php if (!empty($_['domains'])): ?>
-				<p class="otp-share-hint"><?php p($l->t('Only email addresses at these domains can receive a code: %s', [implode(', ', $_['domains'])])); ?></p>
-			<?php endif; ?>
+			<h3><?php p($_['publicHeading']); ?></h3>
+			<p><?php p($_['publicIntro']); ?></p>
 			<form method="post" action="<?php p($_['requestUrl']); ?>">
 				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
 				<label for="otp-share-email"><?php p($l->t('Your email address')); ?></label>
 				<input id="otp-share-email" type="email" name="email" required autocomplete="email" placeholder="name@example.com" autofocus>
 				<button type="submit" class="primary otp-share-primary"><?php p($l->t('Send code to this email')); ?></button>
 			</form>
-			<p class="otp-share-hint"><?php p($l->t('The code is short-lived. No account is needed.')); ?></p>
+			<p class="otp-share-hint"><?php p($_['publicHelp']); ?></p>
 		<?php else: ?>
 			<h3><?php p($l->t('Enter the code from your email')); ?></h3>
 			<?php if (($_['message'] ?? null) === 'failed'): ?>
@@ -57,11 +54,18 @@ if ($state === 'request') {
 				<input id="otp-share-code" class="otp-share-code-input" type="text" name="code" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" autofocus>
 				<button type="submit" class="primary otp-share-primary"><?php p($l->t('Open shared file')); ?></button>
 			</form>
-			<form method="post" action="<?php p($_['requestUrl']); ?>" class="otp-share-secondary-form">
-				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
-				<input type="hidden" name="email" value="<?php p($pending); ?>">
-				<button type="submit"><?php p($l->t('Send a new code')); ?></button>
-			</form>
+			<div class="otp-share-secondary-actions">
+				<form method="post" action="<?php p($_['requestUrl']); ?>" class="otp-share-secondary-form">
+					<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+					<input type="hidden" name="email" value="<?php p($pending); ?>">
+					<button type="submit" class="otp-share-secondary"><?php p($l->t('Send a new code')); ?></button>
+				</form>
+				<form method="post" action="<?php p($_['changeEmailUrl']); ?>" class="otp-share-secondary-form">
+					<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+					<button type="submit" class="otp-share-secondary"><?php p($l->t('Use a different email')); ?></button>
+				</form>
+			</div>
+			<p class="otp-share-hint"><?php p($_['publicHelp']); ?></p>
 		<?php endif; ?>
 	<?php elseif ($state === 'browse'): ?>
 		<p class="otp-share-hint"><?php p($l->t('Verified as %s', [$_['email']])); ?></p>
