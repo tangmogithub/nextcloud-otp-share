@@ -10,6 +10,7 @@ declare(strict_types=1);
 namespace OCA\OtpShare\Controller;
 
 use OCA\OtpShare\AppInfo\Application;
+use OCA\OtpShare\Db\AuditLogMapper;
 use OCA\OtpShare\Db\OtpShareLinkMapper;
 use OCA\OtpShare\Service\ShareService;
 use OCP\AppFramework\Controller;
@@ -30,6 +31,7 @@ class ShareController extends Controller {
 		IRequest $request,
 		private ShareService $shareService,
 		private OtpShareLinkMapper $linkMapper,
+		private AuditLogMapper $auditMapper,
 		private IUserSession $userSession,
 		private IURLGenerator $urlGenerator,
 	) {
@@ -78,5 +80,27 @@ class ShareController extends Controller {
 		$link->setRevoked(true);
 		$this->linkMapper->update($link);
 		return new JSONResponse(['revoked' => true]);
+	}
+
+	#[NoAdminRequired]
+	public function audit(int $id): JSONResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
+		}
+		try {
+			$link = $this->linkMapper->findByIdAndOwner($id, $user->getUID());
+		} catch (\OCP\AppFramework\Db\DoesNotExistException) {
+			return new JSONResponse(['error' => 'link not found'], Http::STATUS_NOT_FOUND);
+		}
+		$entries = [];
+		foreach ($this->auditMapper->findByLink($link->getId()) as $entry) {
+			$entries[] = [
+				'action' => $entry->getAction(),
+				'email' => $entry->getEmail(),
+				'createdAt' => $entry->getCreatedAt(),
+			];
+		}
+		return new JSONResponse(['entries' => $entries]);
 	}
 }
