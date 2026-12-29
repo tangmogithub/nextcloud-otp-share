@@ -93,7 +93,7 @@ if ($state === 'request') {
 		<?php elseif (($_['previewKind'] ?? null) === 'image'): ?>
 			<div class="otp-share-preview"><img src="<?php p($_['previewUrl']); ?>" alt="<?php p($_['name']); ?>"></div>
 		<?php elseif (($_['previewKind'] ?? null) === 'pdf' || ($_['previewKind'] ?? null) === 'text'): ?>
-			<div class="otp-share-preview"><iframe src="<?php p($_['previewUrl']); ?>" title="<?php p($_['name']); ?>" sandbox=""></iframe></div>
+			<div class="otp-share-preview"><iframe src="<?php p($_['previewUrl']); ?>" title="<?php p($_['name']); ?>"<?php if (($_['previewKind'] ?? null) === 'text'): ?> sandbox=""<?php endif; ?>></iframe></div>
 		<?php elseif (($_['previewKind'] ?? null) === 'video'): ?>
 			<div class="otp-share-preview"><video controls preload="metadata" src="<?php p($_['previewUrl']); ?>"></video></div>
 		<?php elseif (($_['previewKind'] ?? null) === 'audio'): ?>
