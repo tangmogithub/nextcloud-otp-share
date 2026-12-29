@@ -193,7 +193,9 @@ class PublicController extends Controller {
 		$response->addHeader('Content-Type', $node->getMimeType());
 		$response->addHeader('Content-Length', (string)$node->getSize());
 		$response->addHeader('X-Content-Type-Options', 'nosniff');
-		$response->addHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+		if (self::previewKind($node->getMimeType()) === 'text') {
+			$response->addHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+		}
 		return $response;
 	}
 
