@@ -17,6 +17,10 @@ use OCP\IAppConfig;
  * Values are clamped to safe ranges regardless of what was entered.
  */
 class ConfigService {
+	public const DEFAULT_PUBLIC_HEADING = 'This file is shared with email verification';
+	public const DEFAULT_PUBLIC_INTRO = 'Enter your email address and we will send you a one-time code to open the file. Only email addresses at these domains can receive a code: {domains}';
+	public const DEFAULT_PUBLIC_HELP = 'The code is short-lived. No account is needed. If you do not receive it, check your spam folder or use a different email address.';
+
 	public function __construct(
 		private IAppConfig $appConfig,
 	) {
@@ -54,6 +58,24 @@ class ConfigService {
 	/** 0 = links do not expire by default. */
 	public function getDefaultLinkExpiryDays(): int {
 		return $this->clampInt('default_link_expiry_days', 30, 0, 3650);
+	}
+
+	public function getPublicHeading(): string {
+		return $this->customText('public_heading', self::DEFAULT_PUBLIC_HEADING);
+	}
+
+	public function getPublicIntro(): string {
+		return $this->customText('public_intro', self::DEFAULT_PUBLIC_INTRO);
+	}
+
+	public function getPublicHelp(): string {
+		return $this->customText('public_help', self::DEFAULT_PUBLIC_HELP);
+	}
+
+	private function customText(string $key, string $default): string {
+		$value = trim($this->appConfig->getValueString(Application::APP_ID, $key, ''));
+		$text = $value === '' ? $default : $value;
+		return str_replace('{domains}', implode(', ', $this->getAllowedDomains()), $text);
 	}
 
 	private function clampInt(string $key, int $default, int $min, int $max): int {
