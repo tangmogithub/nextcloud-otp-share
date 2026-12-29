@@ -31,6 +31,19 @@ class AuditLogMapper extends QBMapper {
 		$this->insert($entry);
 	}
 
+	/**
+	 * @return AuditLog[]
+	 */
+	public function findByLink(int $linkId, int $limit = 200): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('link_id', $qb->createNamedParameter($linkId, IQueryBuilder::PARAM_INT)))
+			->orderBy('created_at', 'DESC')
+			->setMaxResults($limit);
+		return $this->findEntities($qb);
+	}
+
 	public function deleteOlderThan(int $timestamp): int {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())
