@@ -3,6 +3,16 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.3.0] - 2026-12-30
+
+### Changed
+
+- Verified file page is now a full-screen viewer like the native
+  public share: slim header with file name and Download, preview
+  fills the remaining viewport on desktop and mobile
+- Management page is an opaque card with larger text, readable
+  audit table, high-contrast status pills and a clear Revoke button
+
 ## [1.2.0] - 2026-12-30
 
 ### Added
