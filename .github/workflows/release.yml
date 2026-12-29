@@ -1,0 +1,66 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*'
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      HAS_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY != '' }}
+      HAS_STORE_TOKEN: ${{ secrets.APP_STORE_TOKEN != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Build frontend
+        run: |
+          npm ci
+          npm run build
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(grep -oPm1 '(?<=<version>)[^<]+' appinfo/info.xml)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "Tag $TAG does not match info.xml version $VERSION" >&2
+            exit 1
+          fi
+      - name: Stage app
+        run: |
+          mkdir -p build/otp_share
+          cp -r appinfo lib templates js css img build/otp_share/
+          cp README.md CHANGELOG.md LICENSE build/otp_share/
+      - name: Sign app contents
+        if: ${{ env.HAS_PRIVATE_KEY == 'true' }}
+        env:
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+          APP_CERTIFICATE: ${{ secrets.APP_CERTIFICATE }}
+        run: |
+          git clone --depth 1 --branch stable33 https://github.com/nextcloud/server.git /tmp/server
+          mkdir -p ~/.nextcloud/certificates
+          printf '%s' "$APP_PRIVATE_KEY" > ~/.nextcloud/certificates/otp_share.key
+          printf '%s' "$APP_CERTIFICATE" > ~/.nextcloud/certificates/otp_share.crt
+          php /tmp/server/occ integrity:sign-app --path="$GITHUB_WORKSPACE/build/otp_share" --privateKey="$HOME/.nextcloud/certificates/otp_share.key" --certificate="$HOME/.nextcloud/certificates/otp_share.crt"
+      - name: Create tarball
+        run: tar -czf "otp_share-${{ steps.version.outputs.version }}.tar.gz" -C build otp_share
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: otp_share-${{ steps.version.outputs.version }}.tar.gz
+      - name: Upload to Nextcloud App Store
+        if: ${{ env.HAS_STORE_TOKEN == 'true' }}
+        env:
+          APP_STORE_TOKEN: ${{ secrets.APP_STORE_TOKEN }}
+          APP_PRIVATE_KEY: ${{ secrets.APP_PRIVATE_KEY }}
+        run: |
+          VERSION="${{ steps.version.outputs.version }}"
+          DOWNLOAD_URL="https://github.com/${{ github.repository }}/releases/download/${{ github.ref_name }}/otp_share-${VERSION}.tar.gz"
+          printf '%s' "$APP_PRIVATE_KEY" > /tmp/otp_share.key
+          SIGNATURE=$(openssl dgst -sha512 -sign /tmp/otp_share.key "otp_share-${VERSION}.tar.gz" | openssl base64 -A)
+          curl -sSf -X POST https://apps.nextcloud.com/api/v1/apps/releases -H "Authorization: Token $APP_STORE_TOKEN" -H 'Content-Type: application/json' -d "{\"download\": \"$DOWNLOAD_URL\", \"signature\": \"$SIGNATURE\"}"
