@@ -13,6 +13,7 @@ return [
 		['name' => 'public#show', 'url' => '/s/{token}', 'verb' => 'GET'],
 		['name' => 'public#requestCode', 'url' => '/s/{token}/request-code', 'verb' => 'POST'],
 		['name' => 'public#verifyCode', 'url' => '/s/{token}/verify', 'verb' => 'POST'],
+		['name' => 'public#changeEmail', 'url' => '/s/{token}/change-email', 'verb' => 'POST'],
 		['name' => 'public#download', 'url' => '/s/{token}/download', 'verb' => 'GET'],
 		['name' => 'public#preview', 'url' => '/s/{token}/preview', 'verb' => 'GET'],
 		['name' => 'public#downloadZip', 'url' => '/s/{token}/download-zip', 'verb' => 'GET'],
