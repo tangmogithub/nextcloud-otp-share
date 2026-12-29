@@ -16,6 +16,7 @@ use OCA\OtpShare\Service\ShareService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\BruteForceProtection;
+use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\Attribute\PublicPage;
 use OCP\AppFramework\Http\Attribute\UseSession;
 use OCP\AppFramework\Http\RedirectResponse;
@@ -40,6 +41,7 @@ class PublicController extends Controller {
 
 	#[PublicPage]
 	#[UseSession]
+	#[NoCSRFRequired]
 	public function show(string $token, string $path = ''): TemplateResponse {
 		$link = $this->shareService->findValidLink($token);
 		if ($link === null) {
@@ -147,6 +149,7 @@ class PublicController extends Controller {
 
 	#[PublicPage]
 	#[UseSession]
+	#[NoCSRFRequired]
 	public function download(string $token, string $path = ''): StreamResponse|TemplateResponse {
 		$resolved = $this->resolveVerified($token, $path);
 		if ($resolved === null) {
@@ -170,6 +173,7 @@ class PublicController extends Controller {
 
 	#[PublicPage]
 	#[UseSession]
+	#[NoCSRFRequired]
 	public function downloadZip(string $token, string $path = ''): StreamResponse|TemplateResponse {
 		$resolved = $this->resolveVerified($token, $path);
 		if ($resolved === null) {
