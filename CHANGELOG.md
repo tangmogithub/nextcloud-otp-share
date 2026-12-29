@@ -3,6 +3,22 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.2.0] - 2026-12-30
+
+### Added
+
+- Admin-customizable public page heading, introduction and help text
+  with default templates and a {domains} placeholder
+- "Use a different email" action on the code step
+- Audit history in the Files sidebar OTP Share tab
+
+### Fixed
+
+- PDF preview blocked by Nextcloud's frame-ancestors 'none' CSP on
+  streamed responses; preview now allows same-origin framing
+- Public page redesigned as an opaque card with larger text and
+  centered buttons, readable on any theme background
+
 ## [1.1.2] - 2026-12-29
 
 ### Fixed
