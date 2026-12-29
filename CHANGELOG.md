@@ -3,7 +3,14 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
-## [1.0.0] - Unreleased
+## [1.0.1] - 2026-12-29
+
+### Changed
+
+- Public verification page is now two clear steps: enter email, then enter
+  the code sent to that address (no duplicate email field)
+
+## [1.0.0] - 2026-12-29
 
 ### Added
 
