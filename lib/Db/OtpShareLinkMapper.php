@@ -58,6 +58,18 @@ class OtpShareLinkMapper extends QBMapper {
 		return $this->findEntity($qb);
 	}
 
+	/**
+	 * @return OtpShareLink[]
+	 */
+	public function findByOwner(string $ownerUid): array {
+		$qb = $this->db->getQueryBuilder();
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->eq('owner_uid', $qb->createNamedParameter($ownerUid)))
+			->orderBy('created_at', 'DESC');
+		return $this->findEntities($qb);
+	}
+
 	public function deleteExpired(int $now): int {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())
