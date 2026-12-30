@@ -31,6 +31,8 @@ use OCP\AppFramework\Db\Entity;
  * @method void setDownloadCount(int $downloadCount)
  * @method int getCreatedAt()
  * @method void setCreatedAt(int $createdAt)
+ * @method string|null getRecipients()
+ * @method void setRecipients(?string $recipients)
  */
 class OtpShareLink extends Entity implements JsonSerializable {
 	protected string $tokenHash = '';
@@ -42,6 +44,7 @@ class OtpShareLink extends Entity implements JsonSerializable {
 	protected bool $revoked = false;
 	protected int $downloadCount = 0;
 	protected int $createdAt = 0;
+	protected ?string $recipients = null;
 
 	public function __construct() {
 		$this->addType('fileId', 'integer');
@@ -50,6 +53,7 @@ class OtpShareLink extends Entity implements JsonSerializable {
 		$this->addType('revoked', 'boolean');
 		$this->addType('downloadCount', 'integer');
 		$this->addType('createdAt', 'integer');
+		$this->addType('recipients', 'string');
 	}
 
 	public function isValid(int $now): bool {
@@ -67,6 +71,7 @@ class OtpShareLink extends Entity implements JsonSerializable {
 			'fileName' => $this->fileName,
 			'isFolder' => $this->isFolder,
 			'expiresAt' => $this->expiresAt,
+				'recipients' => $this->recipients,
 			'revoked' => $this->revoked,
 			'downloadCount' => $this->downloadCount,
 			'createdAt' => $this->createdAt,

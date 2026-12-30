@@ -13,6 +13,8 @@ use OCA\OtpShare\AppInfo\Application;
 use OCA\OtpShare\Db\AuditLogMapper;
 use OCA\OtpShare\Db\OtpShareLinkMapper;
 use OCA\OtpShare\Service\AuditService;
+use OCA\OtpShare\Service\ConfigService;
+use OCA\OtpShare\Service\DomainValidator;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
@@ -34,6 +36,7 @@ class PageController extends Controller {
 		private AuditService $auditService,
 		private IUserSession $userSession,
 		private IDateTimeZone $dateTimeZone,
+			private ConfigService $config,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -73,6 +76,9 @@ class PageController extends Controller {
 					'isFolder' => $link->getIsFolder(),
 					'status' => $status,
 					'expiresAt' => $link->getExpiresAt(),
+					'recipients' => $link->getRecipients(),
+					'recipientsHint' => DomainValidator::maskedRecipientsHint($link->getRecipients()),
+					'allowedDomains' => $this->config->getAllowedDomains(),
 					'downloadCount' => $link->getDownloadCount(),
 					'createdAt' => $link->getCreatedAt(),
 					'audit' => $audit,
@@ -83,6 +89,7 @@ class PageController extends Controller {
 		}
 		return new TemplateResponse(Application::APP_ID, 'manage', [
 			'links' => $links,
+			'allowedDomains' => $this->config->getAllowedDomains(),
 			'timezone' => $this->dateTimeZone->getTimeZone()->getName(),
 		]);
 	}

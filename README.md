@@ -25,6 +25,7 @@ giving recipients an account and without SSO.
 
 ## Features
 
+- Optional per-link recipient restriction: restrict a link to comma-separated email addresses or domains (e.g. `partner.com, a@x.com`, max 50). Empty uses the admin allowed domains; when set, only those recipients can request a code (masked hint shown to recipients). The copy box provides a ready-to-send message with the masked recipients, OTP method and expiry
 - Admin-configured allowed domains (exact match; subdomains must be listed
   separately)
 - Configurable code length, code expiry, attempt limit, resend cooldown,

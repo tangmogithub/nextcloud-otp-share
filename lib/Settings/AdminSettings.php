@@ -32,7 +32,7 @@ class AdminSettings implements IDeclarativeSettingsForm {
 				[
 					'id' => 'allowed_domains',
 					'title' => 'Allowed email domains',
-					'description' => 'Comma or space separated, for example: example.org, example.com. Only recipients with an email address at one of these domains can request a code. Leave empty to disable code requests.',
+					'description' => 'Default for links without a per-link recipient restriction. If a link restricts recipients (email addresses or domains, max 50), only those can request a code and they replace these domains for that link. Comma or space separated, for example: example.org, example.com. Only recipients with an email address at one of these domains can request a code. Leave empty to disable code requests.',
 					'type' => DeclarativeSettingsTypes::TEXT,
 					'placeholder' => 'example.org',
 					'default' => '',

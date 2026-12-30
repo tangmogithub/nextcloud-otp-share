@@ -126,6 +126,27 @@
 	font-size: .95em;
 }
 
+.otp-share-recipients-hint,
+.otp-share-recipients {
+		font-weight: 600;
+		overflow-wrap: anywhere;
+}
+
+.otp-share-recipients-label {
+		display: block;
+		margin: .75rem 0 .25rem;
+}
+
+.otp-share-recipients-input,
+.otp-share-copy-message {
+		width: 100%;
+		box-sizing: border-box;
+}
+
+.otp-share-copy-message {
+		resize: vertical;
+}
+
 .otp-share-notice,
 .otp-share-error {
 	border-left: 4px solid var(--color-primary-element, #00679e);

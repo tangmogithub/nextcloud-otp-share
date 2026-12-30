@@ -32,7 +32,19 @@ class DomainValidatorTest extends TestCase {
 		self::assertNull(DomainValidator::normaliseEmail('user@exam ple.org'));
 	}
 
-	public function testIsAllowedExactDomainOnly(): void {
+	public function testPerLinkRecipients(): void {
+			self::assertSame(['partner.com', 'a@x.com'], DomainValidator::parseRecipients(' Partner.COM, A@X.com '));
+			self::assertNull(DomainValidator::normalizeRecipients(''));
+			self::assertTrue(DomainValidator::isRecipientAllowed('anyone@partner.com', 'partner.com, a@x.com', ['example.org']));
+			self::assertTrue(DomainValidator::isRecipientAllowed('a@x.com', 'partner.com, a@x.com', []));
+			self::assertFalse(DomainValidator::isRecipientAllowed('user@example.org', 'partner.com', ['example.org']));
+			self::assertTrue(DomainValidator::isRecipientAllowed('user@example.org', null, ['example.org']));
+			self::assertSame('*@partner.com, s***t@partner.com and 2 more', DomainValidator::maskedRecipientsHint('partner.com, secret@partner.com, b@x.com, c@y.com'));
+			$this->expectException(\InvalidArgumentException::class);
+			DomainValidator::parseRecipients('not a recipient');
+		}
+
+		public function testIsAllowedExactDomainOnly(): void {
 		$allowed = ['example.org'];
 		self::assertTrue(DomainValidator::isAllowed('user@example.org', $allowed));
 		self::assertTrue(DomainValidator::isAllowed('USER@EXAMPLE.ORG', $allowed));

@@ -45,6 +45,31 @@ function personLabel(entry) {
 	return entry.email || entry.userId || 'Unknown'
 }
 
+function parseRecipientsInput(raw) {
+	const value = String(raw || '').trim()
+	if (!value) return { entries: [], error: '' }
+	const entries = value.split(',').map((entry) => entry.trim().toLowerCase().replace(/^\*@/, '').replace(/^@/, ''))
+	if (entries.length > 50) return { entries, error: 'A link can be restricted to at most 50 recipients.' }
+	const domainRe = /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/
+	for (const entry of entries) {
+		const valid = entry.includes('@')
+			? /^[^\s@]+@[^\s@]+$/.test(entry) && domainRe.test(entry.split('@')[1])
+			: domainRe.test(entry)
+		if (!valid) return { entries, error: `Invalid recipient "${entry}". Use an email address or a domain such as partner.com.` }
+	}
+	return { entries: [...new Set(entries)], error: '' }
+}
+
+function maskedRecipientsHint(entries) {
+	const masked = (entries || []).map((entry) => {
+		if (!entry.includes('@')) return `*@${entry}`
+		const [local, domain] = entry.split('@')
+		return `${local.length <= 2 ? `${local[0]}***` : `${local[0]}***${local[local.length - 1]}`}@${domain}`
+	})
+	if (!masked.length) return ''
+	return masked.slice(0, 3).join(', ') + (masked.length > 3 ? ` and ${masked.length - 3} more` : '')
+}
+
 class OtpShareSidebarTab extends HTMLElement {
 	constructor() {
 		super()
@@ -60,6 +85,9 @@ class OtpShareSidebarTab extends HTMLElement {
 		this._defaultDays = null
 		this._expiryChoice = 'default'
 		this._customDate = ''
+			this._recipients = ''
+			this._createdRecipients = ''
+			this._allowedDomains = []
 	}
 
 	set node(value) {
@@ -73,6 +101,9 @@ class OtpShareSidebarTab extends HTMLElement {
 		this._filters = {}
 		this._expiryChoice = 'default'
 		this._customDate = ''
+			this._recipients = ''
+			this._createdRecipients = ''
+			this._allowedDomains = []
 		this.render()
 		this.load()
 	}
@@ -86,6 +117,7 @@ class OtpShareSidebarTab extends HTMLElement {
 				params: { fileId: this._node.fileid },
 			})
 			this._links = data.links || []
+				this._allowedDomains = data.allowedDomains || []
 			const def = data.defaultExpiryDays ?? data.default_expiry_days
 			if (typeof def === 'number' && def >= 0) {
 				this._defaultDays = def
@@ -101,7 +133,13 @@ class OtpShareSidebarTab extends HTMLElement {
 
 	async create() {
 		this._error = ''
-		const payload = { fileId: this._node.fileid }
+		const recipients = parseRecipientsInput(this._recipients)
+			if (recipients.error) {
+				this._error = recipients.error
+				this.render()
+				return
+			}
+			const payload = { fileId: this._node.fileid, recipients: recipients.entries.join(', ') }
 		if (this._expiryChoice === 'custom') {
 			if (!this._customDate) {
 				this._error = 'Choose a custom expiry date.'
@@ -115,6 +153,7 @@ class OtpShareSidebarTab extends HTMLElement {
 		try {
 			const { data } = await axios.post(generateUrl('/apps/otp_share/api/links'), payload)
 			this._createdUrl = data.url || ''
+					this._createdRecipients = data.link?.recipients || recipients.entries.join(', ')
 			this._createdExpiry = data.link?.expiresAt ?? data.expiresAt ?? null
 			this._copied = false
 			await this.load()
@@ -128,7 +167,7 @@ class OtpShareSidebarTab extends HTMLElement {
 		const input = this.querySelector('.otp-share-copy-field')
 		let ok = false
 		try {
-			await navigator.clipboard.writeText(this._createdUrl)
+			await navigator.clipboard.writeText(this.createdMessage())
 			ok = true
 		} catch (e) {
 			if (input) {
@@ -203,14 +242,25 @@ class OtpShareSidebarTab extends HTMLElement {
 			<div class="otp-share-chips">${chipHtml}</div>${custom}</div>`
 	}
 
-	copyBoxHtml() {
+	createdMessage() {
+			const entries = parseRecipientsInput(this._createdRecipients).entries
+			const hint = entries.length ? maskedRecipientsHint(entries) : maskedRecipientsHint(this._allowedDomains)
+			const allowed = hint ? `Only ${hint} can request a code for this link.` : 'Only recipients on the admin allowed domains can request a code for this link.'
+			return `Hello, I have shared a file with you using OTP Share:
+${this._createdUrl}
+
+Open the link and request a one-time code (OTP) by email to access it. ${allowed}
+This link expires: ${fmtDate(this._createdExpiry)}.`
+		}
+
+		copyBoxHtml() {
 		if (!this._createdUrl) return ''
 		return `<div class="otp-share-copy-box">
-			<strong>Copy this link now</strong>
+			<strong>Copy this message now</strong>
 			<p class="otp-share-copy-warning">This link is shown only once. Copy it now — it cannot be shown again.</p>
 			<p class="otp-share-meta">Expires: ${esc(fmtDate(this._createdExpiry))}</p>
-			<input type="text" readonly class="otp-share-copy-field" value="${esc(this._createdUrl)}">
-			<button type="button" class="primary otp-share-copy-button" data-action="copy">${this._copied ? 'Copied ✓' : 'Copy link'}</button>
+			<textarea readonly rows="7" class="otp-share-copy-field otp-share-copy-message">${esc(this.createdMessage())}</textarea>
+			<button type="button" class="primary otp-share-copy-button" data-action="copy">${this._copied ? 'Copied ✓' : 'Copy message'}</button>
 			<button type="button" data-action="dismiss-copy">Done</button>
 		</div>`
 	}
@@ -297,6 +347,7 @@ class OtpShareSidebarTab extends HTMLElement {
 				<span class="otp-share-status is-${status.toLowerCase()}">${status}</span>
 				<span class="otp-share-meta">Created ${esc(fmtDate(link.createdAt))} · Expires ${esc(fmtDate(link.expiresAt))}</span>
 			</div>
+			<p class="otp-share-meta otp-share-recipients">${link.recipients ? `Restricted to: ${esc(link.recipients)}` : `Allowed domains (admin): ${esc(this._allowedDomains.length ? this._allowedDomains.join(', ') : 'none configured')}`}</p>
 			<div class="otp-share-link-actions">
 				<button type="button" data-history="${link.id}" aria-expanded="${open}">${open ? 'Hide history' : 'History'}</button>
 				${!link.revokedAt && !expired ? `<button type="button" data-revoke="${link.id}">Revoke</button>` : ''}
@@ -309,6 +360,10 @@ class OtpShareSidebarTab extends HTMLElement {
 		if (!this._node) { this.innerHTML = ''; return }
 		this.innerHTML = `<div class="otp-share-tab">
 			<p>Create a secure link. Recipients enter their email, receive a one-time code, and can then view or download this ${this._node.type === 'folder' ? 'folder' : 'file'}.</p>
+			<label class="otp-share-recipients-label">Restrict to recipients (optional)
+				<input type="text" class="otp-share-recipients-input" placeholder="partner.com, a@x.com" value="${esc(this._recipients)}" autocomplete="off">
+			</label>
+			<p class="otp-share-meta">Comma-separated email addresses or domains (max 50). Leave empty to use the admin allowed domains${this._allowedDomains.length ? `: ${esc(this._allowedDomains.join(', '))}` : ''}. If set, only these recipients can request a code.</p>
 			${this.expiryHtml()}
 			<button type="button" class="primary" data-action="create">Create OTP link</button>
 			${this.copyBoxHtml()}
@@ -328,6 +383,9 @@ class OtpShareSidebarTab extends HTMLElement {
 		}))
 		this.querySelector('.otp-share-date-input')?.addEventListener('change', (e) => {
 			this._customDate = e.target.value
+			})
+			this.querySelector('.otp-share-recipients-input')?.addEventListener('input', (e) => {
+				this._recipients = e.target.value
 		})
 		this.querySelectorAll('[data-revoke]').forEach((el) => el.addEventListener('click', () => this.revoke(el.dataset.revoke)))
 		this.querySelectorAll('[data-history]').forEach((el) => el.addEventListener('click', () => this.toggleHistory(el.dataset.history)))

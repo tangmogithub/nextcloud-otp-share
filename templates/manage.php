@@ -62,6 +62,7 @@ $actionLabels = [
 				<?php p($l->t('Created %s', [date('Y-m-d H:i', (int)$link['createdAt'])])); ?> ·
 				<?php if ($link['expiresAt'] === null): ?><?php p($l->t('Never expires')); ?><?php else: ?><?php p($l->t('Expires %s', [date('Y-m-d H:i', (int)$link['expiresAt'])])); ?><?php endif; ?>
 			</p>
+			<p class="otp-share-hint otp-share-recipients"><?php if (!empty($link['recipients'])): ?><?php p($l->t('Restricted to: %s', [$link['recipients']])); ?><?php else: ?><?php p($l->t('Allowed domains (admin): %s', [!empty($link['allowedDomains']) ? implode(', ', $link['allowedDomains']) : $l->t('none configured')])); ?><?php endif; ?></p>
 			<div class="otp-share-summary">
 				<span class="otp-share-summary-chip"><strong><?php p((string)($totals['views'] ?? 0)); ?></strong> <?php p($l->t('views')); ?></span>
 				<span class="otp-share-summary-chip"><strong><?php p((string)($summary['uniquePeople'] ?? 0)); ?></strong> <?php p($l->t('people')); ?></span>

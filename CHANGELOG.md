@@ -3,6 +3,16 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.6.0] - 2026-12-30
+
+### Added
+
+- Per-link recipient restriction: optionally restrict a new link to comma-separated email addresses or domains (e.g. `partner.com, a@x.com`, max 50, validated). Empty keeps the admin allowed domains; when set, only those recipients can request a code and they replace the admin domains for that link.
+- Masked recipient hint on the recipient page, in the ready-to-send copy message and in the OTP email (e.g. `*@partner.com`, `s***t@partner.com`, max 3 plus \"and N more\").
+- Copy-link box now provides a ready-to-send message stating the masked allowed recipients, the email OTP method and the link expiry. Management cards show the restriction or the admin allowed domains.
+- Audit `code_request_rejected` with reason `recipient_not_allowed` for restricted links.
+- Database migration adds a nullable `recipients` column; existing links are unchanged.
+
 ## [1.5.1] - 2026-12-30
 
 ### Fixed

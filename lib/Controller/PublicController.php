@@ -12,6 +12,7 @@ namespace OCA\OtpShare\Controller;
 use OCA\OtpShare\AppInfo\Application;
 use OCA\OtpShare\Db\OtpShareLink; use OCA\OtpShare\Db\OtpShareLinkMapper;
 use OCA\OtpShare\Service\ConfigService;
+use OCA\OtpShare\Service\DomainValidator;
 use OCA\OtpShare\Service\ShareService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -54,7 +55,8 @@ class PublicController extends Controller {
 			// No file name or metadata is exposed before verification.
 			return $this->render('request', [
 				'token' => $token,
-				'domains' => $this->config->getAllowedDomains(),
+				'recipientsHint' => DomainValidator::maskedRecipientsHint($link->getRecipients()),
+				'domains' => DomainValidator::maskedRecipientsHint($link->getRecipients()) === '' ? $this->config->getAllowedDomains() : [],
 				'message' => $this->session->get('otp_share_message'),
 			]);
 		}
@@ -138,7 +140,8 @@ class PublicController extends Controller {
 		if ($verified === null) {
 			$response = $this->render('request', [
 				'token' => $token,
-				'domains' => $this->config->getAllowedDomains(),
+				'recipientsHint' => DomainValidator::maskedRecipientsHint($link->getRecipients()),
+				'domains' => DomainValidator::maskedRecipientsHint($link->getRecipients()) === '' ? $this->config->getAllowedDomains() : [],
 				'message' => 'failed',
 				'email' => $email,
 			], Http::STATUS_UNAUTHORIZED);

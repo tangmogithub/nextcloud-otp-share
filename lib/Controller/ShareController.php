@@ -13,6 +13,7 @@ use OCA\OtpShare\AppInfo\Application;
 use OCA\OtpShare\Db\AuditLogMapper;
 use OCA\OtpShare\Db\OtpShareLinkMapper;
 use OCA\OtpShare\Service\AuditService;
+use OCA\OtpShare\Service\ConfigService;
 use OCA\OtpShare\Service\ShareService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
@@ -37,12 +38,13 @@ class ShareController extends Controller {
 		private AuditService $auditService,
 		private IUserSession $userSession,
 		private IURLGenerator $urlGenerator,
+			private ConfigService $config,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
 	#[NoAdminRequired]
-	public function create(int $fileId, ?int $expiryDays = null, ?string $expiryDate = null): JSONResponse {
+	public function create(int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $recipients = null): JSONResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
@@ -55,6 +57,7 @@ class ShareController extends Controller {
 				$expiryDate,
 				$this->request->getRemoteAddress(),
 				$this->request->getHeader('User-Agent'),
+				$recipients,
 			);
 		} catch (\InvalidArgumentException $e) {
 			return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
@@ -75,7 +78,7 @@ class ShareController extends Controller {
 			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
 		}
 		$links = $this->linkMapper->findByOwnerAndFile($user->getUID(), $fileId);
-		return new JSONResponse(['links' => $links]);
+		return new JSONResponse(['links' => $links, 'allowedDomains' => $this->config->getAllowedDomains()]);
 	}
 
 	#[NoAdminRequired]

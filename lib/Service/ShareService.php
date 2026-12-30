@@ -59,7 +59,7 @@ class ShareService {
 	 * @throws NotFoundException if the node does not exist for the owner
 	 * @throws \InvalidArgumentException (400) on invalid expiry
 	 */
-	public function createLink(string $ownerUid, int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $ip = null, ?string $userAgent = null): array {
+	public function createLink(string $ownerUid, int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $ip = null, ?string $userAgent = null, ?string $recipients = null): array {
 		$now = time();
 		$expiresAt = $this->resolveExpiry($expiryDays, $expiryDate, $now);
 		$userFolder = $this->rootFolder->getUserFolder($ownerUid);
@@ -77,7 +77,8 @@ class ShareService {
 		$link->setIsFolder($node instanceof Folder);
 		$link->setExpiresAt($expiresAt);
 		$link->setRevoked(false);
-		$link->setCreatedAt($now);
+		$link->setRecipients(DomainValidator::normalizeRecipients($recipients));
+			$link->setCreatedAt($now);
 		/** @var OtpShareLink $inserted */
 		$inserted = $this->linkMapper->insert($link);
 		$this->auditService->record($inserted->getId(), 'owner', $ownerUid, null, 'link_created', 'success', $ip, $userAgent, $node->getPath(), $expiresAt === null ? 'expires=never' : 'expires=' . gmdate('Y-m-d', $expiresAt), $now);
@@ -132,8 +133,9 @@ class ShareService {
 		if (DomainValidator::normaliseEmail($email) === null) {
 			return $reject('invalid_email');
 		}
-		if (!$this->domainValidator->isAllowed($email, $this->config->getAllowedDomains())) {
-			return $reject('domain_not_allowed');
+		$restricted = $link->getRecipients() !== null && trim((string)$link->getRecipients()) !== '';
+			if (!$this->domainValidator->isRecipientAllowed($email, $link->getRecipients(), $this->config->getAllowedDomains())) {
+			return $reject($restricted ? 'recipient_not_allowed' : 'domain_not_allowed');
 		}
 		$lastCreatedAt = $this->codeMapper->lastCreatedAt($link->getId(), $email);
 		$cooldown = $this->config->getResendCooldownSeconds();
@@ -157,7 +159,7 @@ class ShareService {
 		$entity->setCreatedAt($now);
 		$entity->setExpiresAt($now + $this->config->getOtpExpiryMinutes() * 60);
 		$this->codeMapper->insert($entity);
-		$this->mailService->sendCode($email, $code, $this->config->getOtpExpiryMinutes());
+		$this->mailService->sendCode($email, $code, $this->config->getOtpExpiryMinutes(), DomainValidator::maskedRecipientsHint($link->getRecipients()));
 		$this->auditService->record($link->getId(), 'recipient', null, $email, 'code_requested', 'success', $ip, $userAgent, null, null, $now);
 		return true;
 	}
