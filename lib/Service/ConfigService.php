@@ -29,8 +29,8 @@ class ConfigService {
 	) {
 	}
 
-	public function getAllowedDomains(): string {
-		return trim($this->appConfig->getValueString(Application::APP_ID, 'allowed_domains', ''));
+	public function getAllowedDomains(): array {
+		$raw = trim($this->appConfig->getValueString(Application::APP_ID, 'allowed_domains', '')); return DomainValidator::parseDomainList($raw);
 	}
 
 	public function getOtpLength(): int {
@@ -42,11 +42,11 @@ class ConfigService {
 	}
 
 	public function getMaxAttempts(): int {
-		return $this->clampInt('max_attempts', 5, 1, 20);
+		return $this->clampInt('otp_max_attempts', 5, 1, 20);
 	}
 
 	public function getResendCooldownSeconds(): int {
-		return $this->clampInt('resend_cooldown_seconds', 60, 0, 3600);
+		return $this->clampInt('otp_resend_cooldown_seconds', 60, 0, 3600);
 	}
 
 	public function getMaxCodesPerHour(): int {
@@ -94,6 +94,6 @@ class ConfigService {
 
 	private function textOrDefault(string $key, string $default): string {
 		$value = trim($this->appConfig->getValueString(Application::APP_ID, $key, ''));
-		return $value === '' ? $default : $value;
+		$text = $value === '' ? $default : $value; return str_replace('{domains}', implode(', ', $this->getAllowedDomains()), $text);
 	}
 }
