@@ -33,6 +33,7 @@ giving recipients an account and without SSO.
 - Folder browsing, single-file download, ZIP download (max 500 files /
   200 MB)
 - Audit log (`otp_share_audit` table, entries kept for one year)
+- Recipient watermark overlay (email, date, link id) on the document preview, configurable by the administrator. The watermark is for deterrence and traceability, not prevention: it does not stop screenshots, downloads or copying.
 - Background cleanup of expired codes, links and old audit entries
 
 ## Security model
