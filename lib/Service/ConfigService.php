@@ -96,4 +96,13 @@ class ConfigService {
 		$value = trim($this->appConfig->getValueString(Application::APP_ID, $key, ''));
 		$text = $value === '' ? $default : $value; return str_replace('{domains}', implode(', ', $this->getAllowedDomains()), $text);
 	}
+
+	public function watermarkEnabled(): bool {
+		$value = strtolower(trim($this->appConfig->getValueString(Application::APP_ID, 'watermark_enabled', '1')));
+		return !in_array($value, ['0', 'false', 'no', 'off', ''], true);
+	}
+
+	public function watermarkText(): string {
+		return $this->textOrDefault('watermark_text', '{email} · {date} · link #{link}');
+	}
 }
