@@ -3,6 +3,12 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.4.1] - 2026-12-30
+
+### Fixed
+
+- Recipient code request/verification crashed (500) in 1.4.0; fixed method signatures across ShareService, ConfigService, controllers and public template.
+
 ## [1.4.0] - 2026-12-30
 
 ### Added
