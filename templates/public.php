@@ -81,6 +81,7 @@ $isViewer = $state === 'browse' && empty($_['isFolder']);
 			<?php endif; ?>
 			<form method="post" action="<?php p($_['verifyUrl']); ?>">
 				<input type="hidden" name="requesttoken" value="<?php p($_['requesttoken'] ?? ''); ?>">
+				<input type="hidden" name="email" value="<?php p($pending); ?>">
 				<label for="otp-code"><?php p($l->t('Verification code')); ?></label>
 				<input id="otp-code" type="text" name="code" required inputmode="numeric" autocomplete="one-time-code" placeholder="<?php p($l->t('123456')); ?>">
 				<button type="submit" class="primary"><?php p($l->t('Verify and open')); ?></button>
