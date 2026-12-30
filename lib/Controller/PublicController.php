@@ -10,7 +10,7 @@ declare(strict_types=1);
 namespace OCA\OtpShare\Controller;
 
 use OCA\OtpShare\AppInfo\Application;
-use OCA\OtpShare\Db\OtpShareLink;
+use OCA\OtpShare\Db\OtpShareLink; use OCA\OtpShare\Db\OtpShareLinkMapper;
 use OCA\OtpShare\Service\ConfigService;
 use OCA\OtpShare\Service\ShareService;
 use OCP\AppFramework\Controller;
@@ -32,7 +32,7 @@ use OCP\IURLGenerator;
 class PublicController extends Controller {
 	public function __construct(
 		IRequest $request,
-		private ShareService $shareService,
+		private ShareService $shareService, private OtpShareLinkMapper $linkMapper,
 		private ConfigService $config,
 		private ISession $session,
 		private IURLGenerator $urlGenerator,
@@ -44,7 +44,7 @@ class PublicController extends Controller {
 	#[UseSession]
 	#[NoCSRFRequired]
 	public function show(string $token, string $path = ''): TemplateResponse {
-		$link = $this->shareService->findValidLink($token);
+		$link = $this->validLink($token);
 		if ($link === null) {
 			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
 		}
@@ -87,7 +87,7 @@ class PublicController extends Controller {
 			usort($entries, static fn (array $a, array $b): int => [$b['isFolder'], $a['name']] <=> [$a['isFolder'], $b['name']]);
 		}
 
-		$this->shareService->audit($link, $email, 'view', $this->request->getRemoteAddress());
+		$this->shareService->audit($link, $email, 'view', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $link->getIsFolder() ? ($path !== '' ? $link->getFileName() . '/' . $path . '/' : $link->getFileName() . '/') : $link->getFileName(), 'success', $link->getIsFolder() ? 'folder' : 'file');
 
 		return $this->render('browse', [
 			'token' => $token,
@@ -110,9 +110,9 @@ class PublicController extends Controller {
 	#[UseSession]
 	#[BruteForceProtection(action: 'otp_share_request')]
 	public function requestCode(string $token, string $email = ''): RedirectResponse {
-		$link = $this->shareService->findValidLink($token);
+		$link = $this->validLink($token);
 		if ($link !== null) {
-			$this->shareService->requestCode($link, $email, $this->request->getRemoteAddress());
+			$this->shareService->requestCode($link, $email, $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'));
 			// Remember the address so the verify form can be prefilled.
 			$this->session->set('otp_share_pending_email', strtolower(trim($email)));
 		}
@@ -126,11 +126,11 @@ class PublicController extends Controller {
 	#[UseSession]
 	#[BruteForceProtection(action: 'otp_share_verify')]
 	public function verifyCode(string $token, string $email = '', string $code = ''): TemplateResponse|RedirectResponse {
-		$link = $this->shareService->findValidLink($token);
+		$link = $this->validLink($token);
 		if ($link === null) {
 			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
 		}
-		$verified = $this->shareService->verifyCode($link, $email, $code, $this->request->getRemoteAddress());
+		$verified = $this->shareService->verifyCode($link, $email, $code, $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'));
 		if ($verified === null) {
 			$response = $this->render('request', [
 				'token' => $token,
@@ -173,7 +173,7 @@ class PublicController extends Controller {
 		if ($stream === false) {
 			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
 		}
-		$this->shareService->recordDownload($link, $email, $this->request->getRemoteAddress());
+		$this->shareService->recordDownload($link, $email, $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $path !== '' ? $link->getFileName() . '/' . $path : $link->getFileName());
 		$response = new StreamResponse($stream);
 		$response->addHeader('Content-Disposition', 'attachment; filename="' . rawurlencode($node->getName()) . '"');
 		$response->addHeader('Content-Type', $node->getMimeType());
@@ -189,7 +189,7 @@ class PublicController extends Controller {
 		if ($resolved === null) {
 			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
 		}
-		[, , $node] = $resolved;
+		[$link, $email, $node] = $resolved;
 		if (!($node instanceof File) || self::previewKind($node->getMimeType()) === null) {
 			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
 		}
@@ -205,7 +205,7 @@ class PublicController extends Controller {
 		// Nextcloud's default CSP for streamed responses is
 		// frame-ancestors 'none', which makes Chrome refuse to render
 		// the preview (PDF viewer included) inside our own iframe.
-		$response->setContentSecurityPolicy(new ContentSecurityPolicy());
+		$this->shareService->audit($link, $email, 'view', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $path !== '' ? $link->getFileName() . '/' . $path : $link->getFileName(), 'success', 'preview'); $response->setContentSecurityPolicy(new ContentSecurityPolicy()); $response->setContentSecurityPolicy(new ContentSecurityPolicy());
 		if (self::previewKind($node->getMimeType()) === 'text') {
 			$response->addHeader('Content-Security-Policy', "default-src 'none'; sandbox");
 		}
@@ -284,7 +284,7 @@ class PublicController extends Controller {
 			return $this->render('tooLarge', ['token' => $token], Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
 		}
 
-		$this->shareService->recordDownload($link, $email, $this->request->getRemoteAddress());
+		$this->shareService->recordDownload($link, $email, $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $path !== '' ? $link->getFileName() . '/' . $path : $link->getFileName());
 		$stream = fopen($tmpFile, 'rb');
 		register_shutdown_function(static function () use ($tmpFile): void {
 			@unlink($tmpFile);
@@ -299,14 +299,13 @@ class PublicController extends Controller {
 	/**
 	 * @return array{0: OtpShareLink, 1: string, 2: \OCP\Files\Node}|null
 	 */
-	private function resolveVerified(string $token, string $path): ?array {
-		$link = $this->shareService->findValidLink($token);
+	private function auditDenied(OtpShareLink $link, string $email, string $reason, ?string $filePath = null): void { $this->shareService->audit($link, $email, 'access_denied', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $filePath ?? $link->getFileName(), 'denied', $reason); } private function validLink(string $token): ?OtpShareLink { $link = $this->shareService->getLinkByToken($token); if ($link === null) { return null; } if (!$this->shareService->isUsable($link)) { $this->auditDenied($link, '', $link->getRevoked() ? 'revoked' : 'expired'); return null; } return $link; } private function resolveVerified(string $token, string $path): ?array {
+		$link = $this->validLink($token);
 		if ($link === null) {
 			return null;
 		}
 		$email = $this->verifiedEmail($link);
-		if ($email === null) {
-			return null;
+		if ($email === null) { $this->auditDenied($link, '', 'not_verified', $path !== '' ? $link->getFileName() . '/' . $path : $link->getFileName()); return null;
 		}
 		$node = $this->shareService->resolveSharedNode($link);
 		if ($node === null) {
