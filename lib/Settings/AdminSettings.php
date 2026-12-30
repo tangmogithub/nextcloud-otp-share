@@ -38,6 +38,20 @@ class AdminSettings implements IDeclarativeSettingsForm {
 					'default' => '',
 				],
 				[
+					'id' => 'watermark_enabled',
+					'title' => 'Show recipient watermark on document preview',
+					'description' => 'Overlay the recipient email, date and link id on the full-screen preview. This deters and helps trace leaks; it does not prevent copying.',
+					'type' => DeclarativeSettingsTypes::CHECKBOX,
+					'default' => true,
+				],
+				[
+					'id' => 'watermark_text',
+					'title' => 'Watermark text',
+					'description' => 'Placeholders: {email} for the recipient email, {date} for the server date and time, and {link} for the link id.',
+					'type' => DeclarativeSettingsTypes::TEXT,
+					'default' => '{email} · {date} · link #{link}',
+				],
+				[
 					'id' => 'public_heading',
 					'title' => 'Public page heading',
 					'description' => 'Shown on the public share page. Use {domains} for the allowed domains. Leave empty to use the default.',
