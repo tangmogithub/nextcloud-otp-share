@@ -13,7 +13,7 @@ jobs:
       HAS_STORE_TOKEN: ${{ secrets.APP_STORE_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
-         - name: Lint PHP files
+      - name: Lint PHP files
         run: |
           # find does not reliably propagate php -l failures, so check its output.
           find lib templates appinfo -name '*.php' -exec php -l {} \; > /tmp/php-lint.log 2>&1 || true
