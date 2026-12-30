@@ -3,6 +3,13 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.5.1] - 2026-12-30
+
+### Fixed
+
+- Watermark date shown as d/m/Y H:i GMT+7 (Bangkok).
+- Folder listing file sizes are human-readable (B/KB/MB/GB) and long file names wrap within the card.
+
 ## [1.5.0] - 2026-12-30
 
 ### Added
