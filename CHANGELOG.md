@@ -3,6 +3,14 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.4.0] - 2026-12-30
+
+### Added
+
+- Per-link expiry choice at creation (1/7/30 days or custom date) and a big Copy link button with copied feedback
+- ISO-aligned audit history (ISO/IEC 27001:2022 A.8.15/A.8.16/A.5.33 as design reference): summary, by-person and by-day views, event filter, CSV export, hash-chain integrity, configurable retention (default 365 days)
+- Compact management cards with search; history collapsed by default
+
 ## [1.3.0] - 2026-12-30
 
 ### Changed
