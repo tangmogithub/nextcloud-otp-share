@@ -129,35 +129,35 @@ class ShareService {
 			$this->auditService->record($link->getId(), 'recipient', null, $email, 'code_request_rejected', 'denied', $ip, $userAgent, null, $reason, $now);
 			return false;
 		};
-		if (!$this->domainValidator->isValidEmail($email)) {
+		if (DomainValidator::normaliseEmail($email) === null) {
 			return $reject('invalid_email');
 		}
 		if (!$this->domainValidator->isAllowed($email, $this->config->getAllowedDomains())) {
 			return $reject('domain_not_allowed');
 		}
-		$latest = $this->codeMapper->findLatest($link->getId(), $email);
+		$lastCreatedAt = $this->codeMapper->lastCreatedAt($link->getId(), $email);
 		$cooldown = $this->config->getResendCooldownSeconds();
-		if ($latest !== null && $cooldown > 0 && $now - $latest->getCreatedAt() < $cooldown) {
+		if ($lastCreatedAt !== null && $cooldown > 0 && $now - $lastCreatedAt < $cooldown) {
 			return $reject('cooldown');
 		}
-		if ($this->codeMapper->countSinceForEmail($link->getId(), $email, $now - 3600) >= $this->config->getMaxCodesPerHour()) {
+		if ($this->codeMapper->countRecentForEmail($link->getId(), $email, $now - 3600) >= $this->config->getMaxCodesPerHour()) {
 			return $reject('rate_limit_email');
 		}
-		if ($this->codeMapper->countSinceForIp($link->getId(), $ip, $now - 3600) >= $this->config->getMaxCodesPerIpPerHour()) {
+		if ($this->codeMapper->countRecentForIp($ip, $now - 3600) >= $this->config->getMaxCodesPerIpPerHour()) {
 			return $reject('rate_limit_ip');
 		}
 		$code = $this->crypto->generateCode($this->config->getOtpLength());
 		$entity = new OtpCode();
 		$entity->setLinkId($link->getId());
 		$entity->setEmail($email);
-		$entity->setCodeHash($this->crypto->hashCode($code, $link->getId(), $email));
+		$salt = OtpCrypto::generateSalt(); 		$entity->setSalt($salt); 		$entity->setCodeHash($this->crypto->hashCode($code, $salt, $link->getId(), $email));
 		$entity->setAttempts(0);
 		$entity->setUsed(false);
 		$entity->setIp($ip);
 		$entity->setCreatedAt($now);
 		$entity->setExpiresAt($now + $this->config->getOtpExpiryMinutes() * 60);
 		$this->codeMapper->insert($entity);
-		$this->mailService->sendCode($email, $code, $link->getFileName(), $this->config->getOtpExpiryMinutes());
+		$this->mailService->sendCode($email, $code, $this->config->getOtpExpiryMinutes());
 		$this->auditService->record($link->getId(), 'recipient', null, $email, 'code_requested', 'success', $ip, $userAgent, null, null, $now);
 		return true;
 	}
@@ -169,7 +169,7 @@ class ShareService {
 		$email = strtolower(trim($email));
 		$code = trim($code);
 		$now = time();
-		if (!$this->domainValidator->isValidEmail($email)) {
+		if (DomainValidator::normaliseEmail($email) === null) {
 			$this->auditService->record($link->getId(), 'recipient', null, $email, 'verify_failed', 'denied', $ip, $userAgent, null, 'invalid_email', $now);
 			return null;
 		}
@@ -178,7 +178,7 @@ class ShareService {
 			$this->auditService->record($link->getId(), 'recipient', null, $email, 'verify_failed', 'denied', $ip, $userAgent, null, 'no_active_code', $now);
 			return null;
 		}
-		if (!$this->crypto->verifyCode($code, $link->getId(), $email, $entity->getCodeHash())) {
+		if (!$this->crypto->verifyCode($code, $entity->getSalt(), $link->getId(), $email, $entity->getCodeHash())) {
 			$attempts = $entity->getAttempts() + 1;
 			$entity->setAttempts($attempts);
 			$maxAttempts = $this->config->getMaxAttempts();
