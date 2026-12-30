@@ -92,7 +92,7 @@ class AdminSettings implements IDeclarativeSettingsForm {
 					'default' => 60,
 				],
 				[
-					'id' => 'default_link_expiry_days',
+					'id' => 'audit_retention_days', 'title' => 'Audit log retention (days)', 'description' => 'How long audit entries are kept before cleanup. Minimum 90 days; values below 90 are treated as 90.', 'type' => DeclarativeSettingsTypes::NUMBER, 'default' => 365, 'min' => 90,], ['id' => 'default_link_expiry_days',
 					'title' => 'Default link expiry (days, 0 = never)',
 					'type' => DeclarativeSettingsTypes::NUMBER,
 					'default' => 30,
