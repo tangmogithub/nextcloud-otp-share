@@ -587,7 +587,7 @@
 	user-select: none;
 }
 
-.otp-share-watermark span {
+.otp-share-card { box-sizing: border-box; max-width: 100%; overflow: hidden; } .otp-share-files { table-layout: fixed; width: 100%; } .otp-share-files .otp-share-name { min-width: 0; word-break: break-word; overflow-wrap: anywhere; overflow: hidden; text-overflow: ellipsis; } .otp-share-files .otp-share-name a { word-break: break-word; overflow-wrap: anywhere; } .otp-share-files .otp-share-size { width: 110px; white-space: nowrap; text-align: right; } .otp-share-watermark span {
 	transform: rotate(-30deg);
 	white-space: nowrap;
 	font-size: 1rem;
