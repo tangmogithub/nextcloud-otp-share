@@ -284,7 +284,7 @@ class PublicController extends Controller {
 			return $this->render('tooLarge', ['token' => $token], Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
 		}
 
-		$this->shareService->audit($link, $email, 'download_zip', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $path !== '' ? $link->getFileName() . '/' . $path . '/' : $link->getFileName() . '/', 'success', 'zip'); $this->linkMapper->incrementDownloadCount($link->getId());
+		$this->shareService->audit($link, $email, 'download_zip', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $path !== '' ? $link->getFileName() . '/' . $path . '/' : $link->getFileName() . '/', 'success', 'zip'); $link->setDownloadCount($link->getDownloadCount() + 1); $this->linkMapper->update($link);
 		$stream = fopen($tmpFile, 'rb');
 		register_shutdown_function(static function () use ($tmpFile): void {
 			@unlink($tmpFile);
@@ -299,7 +299,7 @@ class PublicController extends Controller {
 	/**
 	 * @return array{0: OtpShareLink, 1: string, 2: \OCP\Files\Node}|null
 	 */
-	private function auditDenied(OtpShareLink $link, string $email, string $reason, ?string $filePath = null): void { $this->shareService->audit($link, $email, 'access_denied', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $filePath ?? $link->getFileName(), 'denied', $reason); } private function validLink(string $token): ?OtpShareLink { $link = $this->shareService->getLinkByToken($token); if ($link === null) { return null; } if (!$this->shareService->isUsable($link)) { $this->auditDenied($link, '', $link->getRevoked() ? 'revoked' : 'expired'); return null; } return $link; } private function resolveVerified(string $token, string $path): ?array {
+	private function auditDenied(OtpShareLink $link, string $email, string $reason, ?string $filePath = null): void { $this->shareService->audit($link, $email, 'access_denied', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $filePath ?? $link->getFileName(), 'denied', $reason); } private function validLink(string $token): ?OtpShareLink { try { $link = $this->shareService->getLinkByToken($token); } catch (\OCP\AppFramework\Db\DoesNotExistException) { return null; } if ($link === null) { return null; } if (!$this->shareService->isUsable($link)) { $this->auditDenied($link, '', $link->getRevoked() ? 'revoked' : 'expired'); return null; } return $link; } private function resolveVerified(string $token, string $path): ?array {
 		$link = $this->validLink($token);
 		if ($link === null) {
 			return null;
