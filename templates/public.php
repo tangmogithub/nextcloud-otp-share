@@ -13,7 +13,7 @@ $step = 3;
 if ($state === 'request') {
 	$step = $pending === '' ? 1 : 2;
 }
-$isViewer = $state === 'browse' && empty($_['isFolder']);
+$isViewer = $state === 'browse' && empty($_['isFolder']); $humanSize = static function ($bytes) { $units = ['B', 'KB', 'MB', 'GB']; $i = 0; $v = (float)($bytes ?? 0); while ($v >= 1024 && $i < count($units) - 1) { $v /= 1024; $i++; } return $i === 0 ? ((int)$v) . ' B' : number_format($v, 1) . ' ' . $units[$i]; };
 ?>
 <?php if ($isViewer): ?>
 <div class="otp-share-viewer">
@@ -107,12 +107,12 @@ $isViewer = $state === 'browse' && empty($_['isFolder']);
 		<?php endif; ?>
 		<p><a class="button primary" href="<?php p($_['zipUrl']); ?>"><?php p($l->t('Download folder (ZIP)')); ?></a></p>
 		<table class="otp-share-files">
-			<thead><tr><th><?php p($l->t('Name')); ?></th><th><?php p($l->t('Size')); ?></th></tr></thead>
+			<thead><tr><th><?php p($l->t('Name')); ?></th><th class="otp-share-size"><?php p($l->t('Size')); ?></th></tr></thead>
 			<tbody>
 			<?php foreach (($_['entries'] ?? []) as $entry): ?>
 				<tr>
-					<td><?php if ($entry['isFolder']): ?>📁<?php else: ?>📄<?php endif; ?> <a href="<?php p($entry['url']); ?>"><?php p($entry['name']); ?></a></td>
-					<td><?php p($entry['size']); ?></td>
+					<td class="otp-share-name"><?php if ($entry['isFolder']): ?>📁<?php else: ?>📄<?php endif; ?> <a href="<?php p($entry['url']); ?>"><?php p($entry['name']); ?></a></td>
+					<td class="otp-share-size"><?php p($humanSize($entry['size'] ?? 0)); ?></td>
 				</tr>
 			<?php endforeach; ?>
 			</tbody>
