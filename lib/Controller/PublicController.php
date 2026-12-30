@@ -102,7 +102,7 @@ class PublicController extends Controller {
 			'previewUrl' => $this->urlGenerator->linkToRoute('otp_share.public.preview', ['token' => $token, 'path' => $path]),
 			'previewKind' => $node instanceof File ? self::previewKind($node->getMimeType()) : null,
 			'mimeType' => $node instanceof File ? $node->getMimeType() : null,
-			'watermarkText' => $node instanceof File && $this->config->watermarkEnabled() ? strtr($this->config->watermarkText(), ['{email}' => $email, '{date}' => date('Y-m-d H:i'), '{link}' => (string)$link->getId()]) : null,
+			'watermarkText' => $node instanceof File && $this->config->watermarkEnabled() ? strtr($this->config->watermarkText(), ['{email}' => $email, '{date}' => (new \DateTimeImmutable('now', new \DateTimeZone('Asia/Bangkok')))->format('d/m/Y H:i') . ' GMT+7', '{link}' => (string)$link->getId()]) : null,
 			'zipUrl' => $this->urlGenerator->linkToRoute('otp_share.public.downloadZip', ['token' => $token, 'path' => $path]),
 		]);
 	}
