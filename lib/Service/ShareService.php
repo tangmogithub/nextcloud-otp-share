@@ -199,7 +199,7 @@ class ShareService {
 	}
 
 	public function recordDownload(OtpShareLink $link, string $email, string $ip, ?string $userAgent = null, ?string $filePath = null): void {
-		$this->auditService->record($link->getId(), 'recipient', null, $email, 'download', 'success', $ip, $userAgent, $filePath);
+		$link->setDownloadCount($link->getDownloadCount() + 1); $this->linkMapper->update($link); $this->auditService->record($link->getId(), 'recipient', null, $email, 'download', 'success', $ip, $userAgent, $filePath);
 	}
 
 	/** Generic audit hook (e.g. download_zip) routed through the hash chain. */
@@ -235,8 +235,8 @@ class ShareService {
 	 *
 	 * @throws NotFoundException
 	 */
-	public function resolveSharedNode(OtpShareLink $link, string $relativePath): Node {
-		$root = $this->getOwnerNode($link);
+	public function resolveSharedNode(OtpShareLink $link, string $relativePath = ''): ?Node {
+		try { $root = $this->getOwnerNode($link);
 		$relativePath = trim(str_replace('\\', '/', $relativePath), '/');
 		if ($relativePath === '') {
 			return $root;
@@ -253,13 +253,13 @@ class ShareService {
 		if (!str_starts_with($node->getPath(), $root->getPath() . '/')) {
 			throw new NotFoundException('Path outside shared folder');
 		}
-		return $node;
+		return $node; } catch (NotFoundException) { return null; }
 	}
 
 	/**
 	 * @return array<int, array{name: string, path: string, isFolder: bool, size: int, mtime: int}>
 	 */
-	public function listFolder(Folder $folder, string $basePath = ''): array {
+	public function resolveChild(Node $node, string $relativePath): ?Node { $relativePath = trim(str_replace('\', '/', $relativePath), '/'); if ($relativePath === '') { return $node; } foreach (explode('/', $relativePath) as $segment) { if ($segment === '' || $segment === '.' || $segment === '..') { return null; } } if (!$node instanceof Folder) { return null; } try { $child = $node->get($relativePath); } catch (NotFoundException) { return null; } return str_starts_with($child->getPath(), $node->getPath() . '/') ? $child : null; } public function listFolder(Folder $folder, string $basePath = ''): array {
 		$entries = [];
 		foreach ($folder->getDirectoryListing() as $node) {
 			if (($node->getPermissions() & Constants::PERMISSION_READ) === 0) {
