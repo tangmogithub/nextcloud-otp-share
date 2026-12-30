@@ -56,6 +56,18 @@ proves they could read mail at that address at that moment. Anyone who can
 read that mailbox, or who is forwarded the downloaded file, can get the
 content. For identity-grade access, use internal shares with SSO/MFA instead.
 
+## Audit history
+
+Every link keeps an audit history, designed with ISO/IEC 27001:2022 controls A.8.15 (logging), A.8.16 (monitoring) and A.5.33 (protection of records) as a reference. Recorded events include link creation and revocation, code requests (including rejected requests), successful and failed verification (including lockouts), link and file views, file downloads and ZIP downloads.
+
+The link owner can review this history in the Files sidebar and on the management page: a summary (views, people, downloads, ZIP downloads), a by-person table, a day-grouped timeline, an event filter and a CSV export. History is collapsed by default and management cards can be searched by file name.
+
+Entries form a hash chain: each entry's hash covers the previous entry, so editing or deleting a stored entry breaks the chain and is reported by the integrity check shown next to the history. This provides tamper evidence, not tamper proofing against someone with full database control.
+
+Audit entries are retained for a configurable period (default 365 days) and then removed by the cleanup job. IP address and user-agent are recorded for each event but are visible only to the link owner.
+
+Each link is shown only once, at creation, with a Copy link button; it cannot be displayed or copied again later, including on the management page. If a link is lost, revoke it and create a new one. Per-link expiry can be chosen at creation (1, 7 or 30 days, a custom date, or the administrator default).
+
 ## Requirements
 
 - Nextcloud 32–34, PHP 8.1+
