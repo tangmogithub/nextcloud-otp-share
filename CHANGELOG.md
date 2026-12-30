@@ -3,6 +3,12 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.4.2] - 2026-12-30
+
+### Fixed
+
+- Syntax error in ShareService broke 1.4.1; release workflow now lints all PHP files.
+
 ## [1.4.1] - 2026-12-30
 
 ### Fixed
