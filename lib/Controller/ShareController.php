@@ -145,14 +145,7 @@ class ShareController extends Controller {
 		// Log the export first so the exported file includes this event.
 		$this->auditService->record(
 			$link->getId(),
-			'audit_exported',
-			$this->request->getRemoteAddress(),
-			'',
-			'owner',
-			$user->getUID(),
-			$this->request->getHeader('User-Agent'),
-			null,
-			'success',
+			actorType: 'owner', userId: $user->getUID(), email: '', action: 'audit_exported', result: 'success', ip: $this->request->getRemoteAddress(), userAgent: $this->request->getHeader('User-Agent'),
 		);
 		$entries = array_reverse($this->auditMapper->findByLink($link->getId(), 10000));
 		$stream = fopen('php://temp', 'r+');
