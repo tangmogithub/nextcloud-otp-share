@@ -259,7 +259,7 @@ class ShareService {
 	/**
 	 * @return array<int, array{name: string, path: string, isFolder: bool, size: int, mtime: int}>
 	 */
-	public function resolveChild(Node $node, string $relativePath): ?Node { $relativePath = trim(str_replace('\', '/', $relativePath), '/'); if ($relativePath === '') { return $node; } foreach (explode('/', $relativePath) as $segment) { if ($segment === '' || $segment === '.' || $segment === '..') { return null; } } if (!$node instanceof Folder) { return null; } try { $child = $node->get($relativePath); } catch (NotFoundException) { return null; } return str_starts_with($child->getPath(), $node->getPath() . '/') ? $child : null; } public function listFolder(Folder $folder, string $basePath = ''): array {
+	public function resolveChild(Node $node, string $relativePath): ?Node { $relativePath = trim(str_replace(chr(92), '/', $relativePath), '/'); if ($relativePath === '') { return $node; } foreach (explode('/', $relativePath) as $segment) { if ($segment === '' || $segment === '.' || $segment === '..') { return null; } } if (!$node instanceof Folder) { return null; } try { $child = $node->get($relativePath); } catch (NotFoundException) { return null; } return str_starts_with($child->getPath(), $node->getPath() . '/') ? $child : null; } public function listFolder(Folder $folder, string $basePath = ''): array {
 		$entries = [];
 		foreach ($folder->getDirectoryListing() as $node) {
 			if (($node->getPermissions() & Constants::PERMISSION_READ) === 0) {
