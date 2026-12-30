@@ -47,6 +47,9 @@ $isViewer = $state === 'browse' && empty($_['isFolder']);
 			<p class="otp-share-preview-none"><?php p($l->t('No preview is available for this file. Use Download to open it.')); ?></p>
 		</div>
 	<?php endif; ?>
+	<?php if (!empty($_['watermarkText'])): ?>
+		<div class="otp-share-watermark" aria-hidden="true"><?php for ($i = 0; $i < 48; $i++): ?><span><?php p($_['watermarkText']); ?></span><?php endfor; ?></div>
+	<?php endif; ?>
 </div>
 <?php else: ?>
 <div class="otp-share-box<?php p($state === 'browse' ? ' otp-share-box-wide' : ''); ?>">
