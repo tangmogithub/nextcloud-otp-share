@@ -12,10 +12,12 @@ namespace OCA\OtpShare\Controller;
 use OCA\OtpShare\AppInfo\Application;
 use OCA\OtpShare\Db\AuditLogMapper;
 use OCA\OtpShare\Db\OtpShareLinkMapper;
+use OCA\OtpShare\Service\AuditService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
+use OCP\IDateTimeZone;
 use OCP\IRequest;
 use OCP\IUserSession;
 
@@ -29,7 +31,9 @@ class PageController extends Controller {
 		IRequest $request,
 		private OtpShareLinkMapper $linkMapper,
 		private AuditLogMapper $auditMapper,
+		private AuditService $auditService,
 		private IUserSession $userSession,
+		private IDateTimeZone $dateTimeZone,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -52,7 +56,14 @@ class PageController extends Controller {
 				foreach ($this->auditMapper->findByLink($link->getId()) as $entry) {
 					$audit[] = [
 						'action' => $entry->getAction(),
+						'result' => $entry->getResult(),
+						'actorType' => $entry->getActorType(),
+						'userId' => $entry->getUserId(),
 						'email' => $entry->getEmail(),
+						'filePath' => $entry->getFilePath(),
+						'ip' => $entry->getIp(),
+						'userAgent' => $entry->getUserAgent(),
+						'detail' => $entry->getDetail(),
 						'createdAt' => $entry->getCreatedAt(),
 					];
 				}
@@ -65,9 +76,14 @@ class PageController extends Controller {
 					'downloadCount' => $link->getDownloadCount(),
 					'createdAt' => $link->getCreatedAt(),
 					'audit' => $audit,
+					'summary' => $this->auditService->summary($link->getId()),
+					'integrity' => $this->auditService->verifyChain($link->getId()),
 				];
 			}
 		}
-		return new TemplateResponse(Application::APP_ID, 'manage', ['links' => $links]);
+		return new TemplateResponse(Application::APP_ID, 'manage', [
+			'links' => $links,
+			'timezone' => $this->dateTimeZone->getTimeZone()->getName(),
+		]);
 	}
 }
