@@ -24,5 +24,6 @@ return [
 		['name' => 'share#index', 'url' => '/api/links', 'verb' => 'GET'],
 		['name' => 'share#destroy', 'url' => '/api/links/{id}', 'verb' => 'DELETE'],
 		['name' => 'share#audit', 'url' => '/api/links/{id}/audit', 'verb' => 'GET'],
+		['name' => 'share#exportCsv', 'url' => '/api/links/{id}/audit/export', 'verb' => 'GET'],
 	],
 ];
