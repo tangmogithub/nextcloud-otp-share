@@ -567,3 +567,31 @@
 		padding: 1rem;
 	}
 }
+.otp-share-viewer-head {
+	position: relative;
+	z-index: 3;
+}
+
+.otp-share-watermark {
+	position: absolute;
+	inset: 3.25rem 0 0 0;
+	z-index: 2;
+	display: flex;
+	flex-wrap: wrap;
+	align-content: space-around;
+	justify-content: space-around;
+	gap: 3rem 2rem;
+	padding: 2rem;
+	overflow: hidden;
+	pointer-events: none;
+	user-select: none;
+}
+
+.otp-share-watermark span {
+	transform: rotate(-30deg);
+	white-space: nowrap;
+	font-size: 1rem;
+	font-weight: 600;
+	color: rgba(128, 128, 128, .55);
+	text-shadow: 0 0 2px rgba(255, 255, 255, .6);
+}
