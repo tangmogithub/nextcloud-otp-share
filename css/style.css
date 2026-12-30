@@ -362,3 +362,208 @@
 		overflow-x: auto;
 	}
 }
+
+/* 1.4.0: expiry chips, copy box, compact cards, audit history */
+.otp-share-expiry {
+	margin: 0.75rem 0;
+}
+.otp-share-expiry-label {
+	display: block;
+	font-weight: bold;
+	margin-bottom: 0.35rem;
+}
+.otp-share-chips,
+.otp-share-summary,
+.otp-share-history-tools,
+.otp-share-link-row,
+.otp-share-link-actions,
+.otp-share-card-head {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	align-items: center;
+}
+.otp-share-chip {
+	border: 1px solid var(--color-border-dark, #888);
+	border-radius: 999px;
+	padding: 0.25rem 0.75rem;
+	background: var(--color-main-background, #fff);
+	color: var(--color-main-text, #222);
+	cursor: pointer;
+}
+.otp-share-chip.is-selected {
+	background: var(--color-primary-element, #00679e);
+	border-color: var(--color-primary-element, #00679e);
+	color: var(--color-primary-element-text, #fff);
+	font-weight: bold;
+}
+.otp-share-custom-date {
+	display: block;
+	margin-top: 0.5rem;
+}
+.otp-share-copy-box {
+	border: 2px solid var(--color-primary-element, #00679e);
+	border-radius: 12px;
+	padding: 1rem;
+	margin: 1rem 0;
+	background: var(--color-background-hover, #f5f5f5);
+}
+.otp-share-copy-warning {
+	font-weight: bold;
+}
+.otp-share-copy-field {
+	width: 100%;
+	box-sizing: border-box;
+	margin: 0.5rem 0;
+	padding: 0.5rem;
+}
+.otp-share-copy-button {
+	display: block;
+	width: 100%;
+	padding: 0.8rem 1rem;
+	font-size: 1.1rem;
+	font-weight: bold;
+	margin-bottom: 0.5rem;
+}
+.otp-share-links {
+	list-style: none;
+	padding: 0;
+}
+.otp-share-link {
+	border: 1px solid var(--color-border, #ddd);
+	border-radius: 8px;
+	padding: 0.6rem 0.75rem;
+	margin: 0.5rem 0;
+}
+.otp-share-status {
+	border-radius: 999px;
+	padding: 0.1rem 0.6rem;
+	font-size: 0.85rem;
+	font-weight: bold;
+	background: var(--color-background-dark, #eee);
+}
+.otp-share-status.is-active,
+.otp-share-status-active {
+	color: var(--color-success-text, #1a7f37);
+}
+.otp-share-status.is-revoked,
+.otp-share-status-revoked {
+	color: var(--color-error, #c00);
+}
+.otp-share-status.is-expired,
+.otp-share-status-expired {
+	color: var(--color-text-maxcontrast, #666);
+}
+.otp-share-meta {
+	color: var(--color-text-maxcontrast, #666);
+	font-size: 0.9rem;
+}
+.otp-share-summary {
+	margin: 0.5rem 0;
+}
+.otp-share-summary-chip {
+	border-radius: 999px;
+	background: var(--color-background-dark, #eee);
+	padding: 0.2rem 0.65rem;
+	font-size: 0.9rem;
+}
+.otp-share-integrity-badge {
+	border-radius: 999px;
+	padding: 0.15rem 0.6rem;
+	font-size: 0.85rem;
+	font-weight: bold;
+	color: var(--color-success-text, #1a7f37);
+	background: var(--color-success-hover, #e6f4ea);
+}
+.otp-share-integrity-badge.is-bad,
+.otp-share-integrity.is-bad {
+	color: var(--color-error, #c00);
+	background: var(--color-error-hover, #fdecea);
+}
+.otp-share-history {
+	margin-top: 0.75rem;
+}
+.otp-share-history-details > summary {
+	cursor: pointer;
+	font-weight: bold;
+	padding: 0.35rem 0;
+}
+.otp-share-table-wrap {
+	overflow-x: auto;
+	margin: 0.5rem 0;
+}
+.otp-share-table {
+	border-collapse: collapse;
+	width: 100%;
+	min-width: 480px;
+}
+.otp-share-table th,
+.otp-share-table td {
+	text-align: left;
+	padding: 0.35rem 0.6rem;
+	border-bottom: 1px solid var(--color-border, #ddd);
+	white-space: nowrap;
+}
+.otp-share-day h4,
+.otp-share-day h5 {
+	margin: 0.75rem 0 0.25rem;
+}
+.otp-share-timeline {
+	list-style: none;
+	padding: 0;
+	margin: 0;
+}
+.otp-share-timeline li {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.4rem;
+	align-items: baseline;
+	padding: 0.3rem 0;
+	border-bottom: 1px solid var(--color-border, #eee);
+}
+.otp-share-event-time {
+	font-variant-numeric: tabular-nums;
+	color: var(--color-text-maxcontrast, #666);
+}
+.otp-share-ua {
+	word-break: break-all;
+	font-size: 0.8rem;
+}
+.otp-share-error {
+	color: var(--color-error, #c00);
+	font-weight: bold;
+}
+/* Management page scrolls internally: the app shell clips overflow. */
+.otp-share-manage {
+	max-height: 100%;
+	overflow-y: auto;
+	box-sizing: border-box;
+}
+.otp-share-search {
+	display: block;
+	margin: 1rem 0;
+}
+.otp-share-search input {
+	display: block;
+	width: min(420px, 100%);
+	box-sizing: border-box;
+	margin-top: 0.35rem;
+	padding: 0.5rem;
+}
+.otp-share-card-compact {
+	padding: 0.75rem 1rem;
+	margin: 0.6rem 0;
+	border-radius: 10px;
+}
+.otp-share-card-meta {
+	margin: 0.25rem 0;
+}
+@media (max-width: 600px) {
+	.otp-share-table-wrap {
+		overflow-x: auto;
+		-webkit-overflow-scrolling: touch;
+	}
+	.otp-share-copy-button {
+		padding: 1rem;
+	}
+}
