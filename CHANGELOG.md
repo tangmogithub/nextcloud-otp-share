@@ -3,6 +3,12 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.4.3] - 2026-12-30
+
+### Fixed
+
+- Browser OTP verification failed because the verify form did not carry the email.
+
 ## [1.4.2] - 2026-12-30
 
 ### Fixed
