@@ -45,7 +45,7 @@ class ShareService {
 		private DomainValidator $domainValidator,
 		private MailService $mailService,
 		private OtpCrypto $crypto,
-		private IRootFolder $rootFolder,
+		private IRootFolder $rootFolder, private TimezoneService $timezone,
 	) {
 	}
 
@@ -109,10 +109,10 @@ class ShareService {
 		return $this->linkMapper->findByTokenHash(hash('sha256', $token));
 	}
 
-	/** Rendered custom message (per-link overrides admin template); recipients masked, expiry GMT+7. */
+	/** Rendered custom message (per-link overrides admin template); recipients masked, expiry in the instance timezone with GMT offset label. */
 	public function renderMessage(OtpShareLink $link): ?string {
 		$template = $link->getMessage() ?? $this->config->getOtpEmailMessage();
-		$expiry = $link->getExpiresAt() === null ? 'no expiry' : (new \DateTimeImmutable('@' . $link->getExpiresAt()))->setTimezone(new \DateTimeZone('Asia/Bangkok'))->format('Y-m-d H:i') . ' (GMT+7)';
+		$expiry = $link->getExpiresAt() === null ? 'no expiry' : $this->timezone->formatForInstance((int)$link->getExpiresAt());
 		return MessageTemplate::render($template, ['file' => $link->getFileName(), 'sender' => $link->getOwnerUid(), 'expiry' => $expiry, 'recipients' => DomainValidator::maskedRecipientsHint($link->getRecipients()) ?? '']);
 	}
 

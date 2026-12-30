@@ -19,7 +19,7 @@ use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
 use OCP\AppFramework\Http\Attribute\NoCSRFRequired;
 use OCP\AppFramework\Http\TemplateResponse;
-use OCP\IDateTimeZone;
+use OCA\OtpShare\Service\TimezoneService;
 use OCP\IRequest;
 use OCP\IUserSession;
 
@@ -35,7 +35,7 @@ class PageController extends Controller {
 		private AuditLogMapper $auditMapper,
 		private AuditService $auditService,
 		private IUserSession $userSession,
-		private IDateTimeZone $dateTimeZone,
+		private TimezoneService $timezone,
 			private ConfigService $config,
 	) {
 		parent::__construct(Application::APP_ID, $request);
@@ -90,7 +90,8 @@ class PageController extends Controller {
 		return new TemplateResponse(Application::APP_ID, 'manage', [
 			'links' => $links,
 			'allowedDomains' => $this->config->getAllowedDomains(),
-			'timezone' => $this->dateTimeZone->getTimeZone()->getName(),
+			'timezone' => $this->timezone->userTimezoneName(),
+            'formatTime' => fn (int $ts): string => $this->timezone->formatForUser($ts),
 		]);
 	}
 }

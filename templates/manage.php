@@ -8,7 +8,7 @@
  */
 style('otp_share', 'style');
 script('otp_share', 'manage');
-$links = $_['links'] ?? [];
+$links = $_['links'] ?? [];$formatTime = $_['formatTime'];
 $actionLabels = [
 	'created' => $l->t('Link created'),
 	'revoked' => $l->t('Link revoked'),
@@ -47,7 +47,7 @@ $actionLabels = [
 		$days = [];
 		foreach ($audit as $entry) {
 			$eventTypes[$entry['action']] = true;
-			$days[date('Y-m-d', (int)$entry['createdAt'])][] = $entry;
+			$days[substr($formatTime((int)$entry['createdAt']), 0, 10)][] = $entry;
 		}
 		?>
 		<section class="otp-share-card otp-share-card-compact" data-link-id="<?php p((string)$link['id']); ?>" data-file-name="<?php p(strtolower((string)$link['fileName'])); ?>">
@@ -59,8 +59,8 @@ $actionLabels = [
 				<?php endif; ?>
 			</header>
 			<p class="otp-share-hint otp-share-card-meta">
-				<?php p($l->t('Created %s', [date('Y-m-d H:i', (int)$link['createdAt'])])); ?> ·
-				<?php if ($link['expiresAt'] === null): ?><?php p($l->t('Never expires')); ?><?php else: ?><?php p($l->t('Expires %s', [date('Y-m-d H:i', (int)$link['expiresAt'])])); ?><?php endif; ?>
+				<?php p($l->t('Created %s', [$formatTime((int)$link['createdAt'])])); ?> ·
+				<?php if ($link['expiresAt'] === null): ?><?php p($l->t('Never expires')); ?><?php else: ?><?php p($l->t('Expires %s', [$formatTime((int)$link['expiresAt'])])); ?><?php endif; ?>
 			</p>
 			<p class="otp-share-hint otp-share-recipients"><?php if (!empty($link['recipients'])): ?><?php p($l->t('Restricted to: %s', [$link['recipients']])); ?><?php else: ?><?php p($l->t('Allowed domains (admin): %s', [!empty($link['allowedDomains']) ? implode(', ', $link['allowedDomains']) : $l->t('none configured')])); ?><?php endif; ?></p>
 			<div class="otp-share-summary">
@@ -85,7 +85,7 @@ $actionLabels = [
 									<td><?php p((string)($person['views'] ?? 0)); ?></td>
 									<td><?php p((string)($person['downloads'] ?? 0)); ?></td>
 									<td><?php p((string)($person['zipDownloads'] ?? 0)); ?></td>
-									<td><?php p(!empty($person['lastSeen']) ? date('Y-m-d H:i', (int)$person['lastSeen']) : '—'); ?></td>
+									<td><?php p(!empty($person['lastSeen']) ? $formatTime((int)$person['lastSeen']) : '—'); ?></td>
 								</tr>
 							<?php endforeach; ?>
 							</tbody>
@@ -112,7 +112,7 @@ $actionLabels = [
 						<ul class="otp-share-timeline">
 						<?php foreach ($entries as $entry): ?>
 							<li data-otp-event="<?php p($entry['action']); ?>">
-								<span class="otp-share-event-time"><?php p(date('H:i', (int)$entry['createdAt'])); ?></span>
+								<span class="otp-share-event-time"><?php p($formatTime((int)$entry['createdAt'])); ?></span>
 								<strong><?php p($actionLabels[$entry['action']] ?? $entry['action']); ?></strong>
 								<?php if (!empty($entry['email'])): ?><span><?php p($entry['email']); ?></span><?php endif; ?>
 								<?php if (!empty($entry['filePath'])): ?><span class="otp-share-hint"><?php p($entry['filePath']); ?></span><?php endif; ?>

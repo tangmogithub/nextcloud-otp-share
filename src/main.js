@@ -31,9 +31,9 @@ function esc(value) {
 	}[c]))
 }
 
-function fmtDate(ts) {
+let userTimezone; function fmtDate(ts) {
 	if (!ts) return '—'
-	return new Date(ts * 1000).toLocaleString()
+	try { const parts = {}; new Intl.DateTimeFormat('en-GB', { timeZone: userTimezone, day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZoneName: 'longOffset' }).formatToParts(new Date(ts * 1000)).forEach((p) => { parts[p.type] = p.value }); const label = (parts.timeZoneName || 'GMT').replace(/^GMT$/, 'GMT+0').replace(/^GMT([+-])0(\d)(?::00)?$/, 'GMT$1$2').replace(/:00$/, ''); return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute} ${label}` } catch (e) { return new Date(ts * 1000).toLocaleString() }
 }
 
 function isoDay(date) {
@@ -125,7 +125,7 @@ class OtpShareSidebarTab extends HTMLElement {
 			const { data } = await axios.get(generateUrl('/apps/otp_share/api/links'), {
 				params: { fileId: this._node.fileid },
 			})
-			this._links = data.links || []
+			userTimezone = data.timezone || userTimezone; this._links = data.links || []
 				this._allowedDomains = data.allowedDomains || []; this._otpEmailMessage = data.otpEmailMessage || ''
 			const def = data.defaultExpiryDays ?? data.default_expiry_days
 			if (typeof def === 'number' && def >= 0) {
@@ -308,14 +308,14 @@ This link expires: ${fmtDate(this._createdExpiry)}.`
 		if (!shown.length) return '<p class="otp-share-meta">No events match this filter.</p>'
 		const groups = new Map()
 		for (const entry of shown) {
-			const day = new Date(entry.createdAt * 1000).toLocaleDateString()
+			const day = fmtDate(entry.createdAt).slice(0, 10)
 			if (!groups.has(day)) groups.set(day, [])
 			groups.get(day).push(entry)
 		}
 		return [...groups.entries()].map(([day, dayEntries]) => `
 			<div class="otp-share-day"><h5>${esc(day)}</h5><ul class="otp-share-timeline">
 			${dayEntries.map((entry) => `<li>
-				<span class="otp-share-event-time">${esc(new Date(entry.createdAt * 1000).toLocaleTimeString())}</span>
+				<span class="otp-share-event-time">${esc(fmtDate(entry.createdAt))}</span>
 				<strong>${esc(EVENT_LABELS[entry.action] || entry.action)}</strong>
 				<span>${esc(personLabel(entry))}</span>
 				${entry.filePath ? `<span class="otp-share-meta">${esc(entry.filePath)}</span>` : ''}

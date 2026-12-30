@@ -14,7 +14,7 @@ use OCA\OtpShare\Db\AuditLogMapper;
 use OCA\OtpShare\Db\OtpShareLinkMapper;
 use OCA\OtpShare\Service\AuditService;
 use OCA\OtpShare\Service\ConfigService;
-use OCA\OtpShare\Service\ShareService;
+use OCA\OtpShare\Service\ShareService;use OCA\OtpShare\Service\TimezoneService;
 use OCP\AppFramework\Controller;
 use OCP\AppFramework\Http;
 use OCP\AppFramework\Http\Attribute\NoAdminRequired;
@@ -38,7 +38,7 @@ class ShareController extends Controller {
 		private AuditService $auditService,
 		private IUserSession $userSession,
 		private IURLGenerator $urlGenerator,
-			private ConfigService $config,
+			private TimezoneService $timezone,
 	) {
 		parent::__construct(Application::APP_ID, $request);
 	}
@@ -127,7 +127,7 @@ class ShareController extends Controller {
 			];
 		}
 		return new JSONResponse([
-			'entries' => $entries,
+			'entries' => $entries,            'timezone' => $this->timezone->userTimezoneName(),
 			'summary' => $this->auditService->summary($link->getId()),
 			'integrity' => $this->auditService->verifyChain($link->getId()),
 		]);

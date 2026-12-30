@@ -26,7 +26,7 @@ giving recipients an account and without SSO.
 ## Features
 
 - Recipient builder in the sidebar: add chips with the input + Add button (Enter adds; example pattern buttons included). A domain (`@domain` or `domain`) means Everyone @domain — the WHOLE DOMAIN; an email means a SPECIFIC PERSON; mixing is allowed (max 50), with inline invalid/duplicate/covered errors and a summary line. Empty uses the Default allowed email domains (policy); when set, only those recipients can request a code (masked hint shown to recipients).
-- Custom OTP email message: admin template `otp_email_message` plus an optional per-link message (max 1000 characters, per-link overrides admin), shown above the code in the OTP email and on the recipient page, with live preview. Placeholders `{file}` `{sender}` `{expiry}` (GMT+7) `{recipients}` (masked). Privacy warning: `{file}` reveals the file name before verification. The copy box provides a ready-to-send message with the masked recipients, OTP method and expiry
+- Custom OTP email message: admin template `otp_email_message` plus an optional per-link message (max 1000 characters, per-link overrides admin), shown above the code in the OTP email and on the recipient page, with live preview. Placeholders `{file}` `{sender}` `{expiry}` (instance timezone, d/m/Y H:i with GMT offset label) `{recipients}` (masked). Privacy warning: `{file}` reveals the file name before verification. The copy box provides a ready-to-send message with the masked recipients, OTP method and expiry
 - Default allowed email domains (policy), admin-configured (exact match; subdomains must be listed
   separately)
 - Configurable code length, code expiry, attempt limit, resend cooldown,
@@ -34,7 +34,7 @@ giving recipients an account and without SSO.
 - Create / list / revoke links from the Files sidebar
 - Folder browsing, single-file download, ZIP download (max 500 files /
   200 MB)
-- Audit log (`otp_share_audit` table, entries kept for one year)
+- Audit log (`otp_share_audit` table, entries kept for one year); management/audit times follow the viewer's Nextcloud user timezone (d/m/Y H:i with GMT offset label), and the recipient watermark uses the instance default timezone
 - Recipient watermark overlay (email, date, link id) on the document preview, configurable by the administrator. The watermark is for deterrence and traceability, not prevention: it does not stop screenshots, downloads or copying.
 - Background cleanup of expired codes, links and old audit entries
 

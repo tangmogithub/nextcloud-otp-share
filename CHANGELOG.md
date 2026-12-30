@@ -3,6 +3,14 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.7.1] - 2026-12-30
+
+### Fixed
+
+- Management and audit times (created, expires, history, last seen) follow the viewer's Nextcloud user timezone setting (core/timezone), falling back to the instance default timezone, shown as d/m/Y H:i with a GMT offset label derived from the zone.
+- Recipient watermark and `{expiry}` use the instance default timezone with a derived GMT offset label; Asia/Bangkok / GMT+7 are no longer hardcoded.
+- OTP email expiry text now shows the real configured expiry minutes instead of always 1 minute.
+
 ## [1.7.0] - 2026-12-30
 
 ### Added

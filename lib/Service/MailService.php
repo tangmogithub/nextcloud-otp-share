@@ -34,7 +34,7 @@ class MailService {
 			if ($customMessage !== null && $customMessage !== '') { $template->addBodyText($customMessage); }
 			$template->addBodyText($this->l10n->t('Use this code to open the shared file:'));
 			$template->addBodyText($code);
-			$template->addBodyText($this->l10n->t('The code expires in %n minute(s). If you did not request it, you can ignore this email.', $expiryMinutes));
+			$template->addBodyText($this->l10n->t('The code expires in %s minute(s). If you did not request it, you can ignore this email.', [$expiryMinutes]));
 			if ($recipientsHint !== null && $recipientsHint !== '') {
 				$template->addBodyText($this->l10n->t('This link is restricted to these recipients: %s. Only they can request a code for it.', [$recipientsHint]));
 			}
