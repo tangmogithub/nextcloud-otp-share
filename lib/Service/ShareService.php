@@ -22,206 +22,292 @@ use OCP\Files\IRootFolder;
 use OCP\Files\Node;
 use OCP\Files\NotFoundException;
 
+/**
+ * Core share-link logic. Every security-relevant event is written
+ * to the tamper-evident audit trail via AuditService (1.4.0;
+ * ISO/IEC 27001:2022 A.8.15/A.8.16 design reference, no
+ * certification claim), with actor, result, IP, user agent and
+ * file path where applicable.
+ */
 class ShareService {
 	/** Hard limits for ZIP downloads, to bound memory/disk use. */
 	public const ZIP_MAX_FILES = 500;
 	public const ZIP_MAX_BYTES = 200 * 1024 * 1024;
-
-	private const MAX_CODES_PER_EMAIL_PER_HOUR = 5;
-	private const MAX_CODES_PER_IP_PER_HOUR = 20;
+	/** A link may live at most this long when set per-link. */
+	public const MAX_EXPIRY_DAYS = 365;
 
 	public function __construct(
 		private OtpShareLinkMapper $linkMapper,
 		private OtpCodeMapper $codeMapper,
 		private AuditLogMapper $auditMapper,
+		private AuditService $auditService,
 		private ConfigService $config,
+		private DomainValidator $domainValidator,
 		private MailService $mailService,
+		private OtpCrypto $crypto,
 		private IRootFolder $rootFolder,
 	) {
 	}
 
 	/**
-	 * Create a link for a node the owner can read.
+	 * Create a link for a file/folder owned by $ownerUid.
+	 * Expiry: pass $expiryDays (1..365) or $expiryDate (ISO date/datetime,
+	 * future, at most 365 days out), not both; neither uses the admin
+	 * default. Invalid expiry throws InvalidArgumentException code 400.
 	 *
-	 * @return array{link: OtpShareLink, token: string} token is shown once
-	 * @throws NotFoundException when the node is not accessible to the owner
+	 * @return array{link: OtpShareLink, token: string}
+	 * @throws NotFoundException if the node does not exist for the owner
+	 * @throws \InvalidArgumentException (400) on invalid expiry
 	 */
-	public function createLink(string $ownerUid, int $fileId, ?int $expiryDays): array {
-		$node = $this->resolveOwnerNode($ownerUid, $fileId);
-		if ($node === null) {
-			throw new NotFoundException('File not found or not accessible');
-		}
-
-		$days = $expiryDays ?? $this->config->getDefaultLinkExpiryDays();
+	public function createLink(string $ownerUid, int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $ip = null, ?string $userAgent = null): array {
 		$now = time();
-		$token = OtpCrypto::generateToken();
-
+		$expiresAt = $this->resolveExpiry($expiryDays, $expiryDate, $now);
+		$userFolder = $this->rootFolder->getUserFolder($ownerUid);
+		$nodes = $userFolder->getById($fileId);
+		if ($nodes === []) {
+			throw new NotFoundException('File not found');
+		}
+		$node = $nodes[0];
+		$token = bin2hex(random_bytes(32));
 		$link = new OtpShareLink();
-		$link->setTokenHash(OtpCrypto::hashToken($token));
+		$link->setTokenHash(hash('sha256', $token));
 		$link->setOwnerUid($ownerUid);
 		$link->setFileId($fileId);
 		$link->setFileName($node->getName());
 		$link->setIsFolder($node instanceof Folder);
-		$link->setExpiresAt($days > 0 ? $now + $days * 86400 : null);
+		$link->setExpiresAt($expiresAt);
 		$link->setRevoked(false);
-		$link->setDownloadCount(0);
 		$link->setCreatedAt($now);
-		$link = $this->linkMapper->insert($link);
-
-		return ['link' => $link, 'token' => $token];
-	}
-
-	public function findValidLink(string $token): ?OtpShareLink {
-		if (!OtpCrypto::isWellFormedToken($token)) {
-			return null;
-		}
-		try {
-			$link = $this->linkMapper->findByTokenHash(OtpCrypto::hashToken($token));
-		} catch (DoesNotExistException) {
-			return null;
-		}
-		return $link->isValid(time()) ? $link : null;
+		/** @var OtpShareLink $inserted */
+		$inserted = $this->linkMapper->insert($link);
+		$this->auditService->record($inserted->getId(), 'owner', $ownerUid, null, 'link_created', 'success', $ip, $userAgent, $node->getPath(), $expiresAt === null ? 'expires=never' : 'expires=' . gmdate('Y-m-d', $expiresAt), $now);
+		return ['link' => $inserted, 'token' => $token];
 	}
 
 	/**
-	 * Request a code. Always behaves the same from the caller's point of
-	 * view; a code is only actually sent when the email domain is allowed
-	 * and rate limits permit.
+	 * Revoke a link owned by $ownerUid and audit it.
+	 *
+	 * @throws DoesNotExistException if the link is not the owner's
 	 */
-	public function requestCode(OtpShareLink $link, string $rawEmail, string $ip): void {
-		$now = time();
-		$email = DomainValidator::normaliseEmail($rawEmail);
-		if ($email === null || !DomainValidator::isAllowed($email, $this->config->getAllowedDomains())) {
-			$this->auditMapper->log($link->getId(), $email ?? '', 'code_request_rejected', $ip, $now);
-			return;
+	public function revokeLink(string $ownerUid, int $linkId, ?string $ip = null, ?string $userAgent = null): OtpShareLink {
+		$link = $this->linkMapper->findByIdAndOwner($linkId, $ownerUid);
+		if (!$link->getRevoked()) {
+			$link->setRevoked(true);
+			/** @var OtpShareLink $link */
+			$link = $this->linkMapper->update($link);
 		}
+		$this->auditService->record($link->getId(), 'owner', $ownerUid, null, 'link_revoked', 'success', $ip, $userAgent);
+		return $link;
+	}
 
+	/**
+	 * @throws DoesNotExistException
+	 */
+	public function getLinkByToken(string $token): OtpShareLink {
+		return $this->linkMapper->findByTokenHash(hash('sha256', $token));
+	}
+
+	public function isUsable(OtpShareLink $link, ?int $now = null): bool {
+		$now ??= time();
+		if ($link->getRevoked()) {
+			return false;
+		}
+		$expiresAt = $link->getExpiresAt();
+		return $expiresAt === null || $expiresAt > $now;
+	}
+
+	/**
+	 * Validate the email, apply rate limits, store a hashed code and mail it.
+	 * Returns true when a code was sent. Callers should show a generic
+	 * response either way so allowed domains cannot be enumerated; the
+	 * specific rejection reason goes to the audit trail only.
+	 */
+	public function requestCode(OtpShareLink $link, string $email, string $ip, ?string $userAgent = null): bool {
+		$email = strtolower(trim($email));
+		$now = time();
+		$reject = function (string $reason) use ($link, $email, $ip, $userAgent, $now): bool {
+			$this->auditService->record($link->getId(), 'recipient', null, $email, 'code_request_rejected', 'denied', $ip, $userAgent, null, $reason, $now);
+			return false;
+		};
+		if (!$this->domainValidator->isValidEmail($email)) {
+			return $reject('invalid_email');
+		}
+		if (!$this->domainValidator->isAllowed($email, $this->config->getAllowedDomains())) {
+			return $reject('domain_not_allowed');
+		}
+		$latest = $this->codeMapper->findLatest($link->getId(), $email);
 		$cooldown = $this->config->getResendCooldownSeconds();
-		$last = $this->codeMapper->lastCreatedAt($link->getId(), $email);
-		if ($last !== null && $now - $last < $cooldown) {
-			return;
+		if ($latest !== null && $cooldown > 0 && $now - $latest->getCreatedAt() < $cooldown) {
+			return $reject('cooldown');
 		}
-		if ($this->codeMapper->countRecentForEmail($link->getId(), $email, $now - 3600) >= self::MAX_CODES_PER_EMAIL_PER_HOUR) {
-			return;
+		if ($this->codeMapper->countSinceForEmail($link->getId(), $email, $now - 3600) >= $this->config->getMaxCodesPerHour()) {
+			return $reject('rate_limit_email');
 		}
-		if ($this->codeMapper->countRecentForIp($ip, $now - 3600) >= self::MAX_CODES_PER_IP_PER_HOUR) {
-			return;
+		if ($this->codeMapper->countSinceForIp($link->getId(), $ip, $now - 3600) >= $this->config->getMaxCodesPerIpPerHour()) {
+			return $reject('rate_limit_ip');
 		}
-
-		$code = OtpCrypto::generateCode($this->config->getOtpLength());
-		$salt = OtpCrypto::generateSalt();
-		$record = new OtpCode();
-		$record->setLinkId($link->getId());
-		$record->setEmail($email);
-		$record->setSalt($salt);
-		$record->setCodeHash(OtpCrypto::hashCode($code, $salt, $link->getId(), $email));
-		$record->setAttempts(0);
-		$record->setUsed(false);
-		$record->setIp($ip);
-		$record->setExpiresAt($now + $this->config->getOtpExpiryMinutes() * 60);
-		$record->setCreatedAt($now);
-		$this->codeMapper->insert($record);
-
-		$this->mailService->sendCode($email, $code, $this->config->getOtpExpiryMinutes());
-		$this->auditMapper->log($link->getId(), $email, 'code_requested', $ip, $now);
+		$code = $this->crypto->generateCode($this->config->getOtpLength());
+		$entity = new OtpCode();
+		$entity->setLinkId($link->getId());
+		$entity->setEmail($email);
+		$entity->setCodeHash($this->crypto->hashCode($code, $link->getId(), $email));
+		$entity->setAttempts(0);
+		$entity->setUsed(false);
+		$entity->setIp($ip);
+		$entity->setCreatedAt($now);
+		$entity->setExpiresAt($now + $this->config->getOtpExpiryMinutes() * 60);
+		$this->codeMapper->insert($entity);
+		$this->mailService->sendCode($email, $code, $link->getFileName(), $this->config->getOtpExpiryMinutes());
+		$this->auditService->record($link->getId(), 'recipient', null, $email, 'code_requested', 'success', $ip, $userAgent, null, null, $now);
+		return true;
 	}
 
 	/**
-	 * Verify a code. Returns the verified email on success, null otherwise.
+	 * Verify a submitted code. Returns the verified email on success.
 	 */
-	public function verifyCode(OtpShareLink $link, string $rawEmail, string $code, string $ip): ?string {
+	public function verifyCode(OtpShareLink $link, string $email, string $code, string $ip, ?string $userAgent = null): ?string {
+		$email = strtolower(trim($email));
+		$code = trim($code);
 		$now = time();
-		$email = DomainValidator::normaliseEmail($rawEmail);
-		if ($email === null) {
+		if (!$this->domainValidator->isValidEmail($email)) {
+			$this->auditService->record($link->getId(), 'recipient', null, $email, 'verify_failed', 'denied', $ip, $userAgent, null, 'invalid_email', $now);
 			return null;
 		}
-		$record = $this->codeMapper->findLatestActive($link->getId(), $email, $now);
-		if ($record === null) {
-			$this->auditMapper->log($link->getId(), $email, 'verify_failed', $ip, $now);
+		$entity = $this->codeMapper->findLatestActive($link->getId(), $email, $now);
+		if ($entity === null) {
+			$this->auditService->record($link->getId(), 'recipient', null, $email, 'verify_failed', 'denied', $ip, $userAgent, null, 'no_active_code', $now);
 			return null;
 		}
-		if ($record->getAttempts() >= $this->config->getMaxAttempts()) {
-			$record->setUsed(true);
-			$this->codeMapper->update($record);
-			$this->auditMapper->log($link->getId(), $email, 'verify_locked', $ip, $now);
-			return null;
-		}
-
-		$ok = OtpCrypto::verifyCode(trim($code), $record->getSalt(), $link->getId(), $email, $record->getCodeHash());
-		if (!$ok) {
-			$record->setAttempts($record->getAttempts() + 1);
-			if ($record->getAttempts() >= $this->config->getMaxAttempts()) {
-				$record->setUsed(true);
+		if (!$this->crypto->verifyCode($code, $link->getId(), $email, $entity->getCodeHash())) {
+			$attempts = $entity->getAttempts() + 1;
+			$entity->setAttempts($attempts);
+			$maxAttempts = $this->config->getMaxAttempts();
+			if ($attempts >= $maxAttempts) {
+				$entity->setUsed(true);
+				$this->codeMapper->update($entity);
+				$this->auditService->record($link->getId(), 'recipient', null, $email, 'verify_locked', 'denied', $ip, $userAgent, null, 'attempts=' . $attempts . '/' . $maxAttempts, $now);
+			} else {
+				$this->codeMapper->update($entity);
+				$this->auditService->record($link->getId(), 'recipient', null, $email, 'verify_failed', 'failure', $ip, $userAgent, null, 'wrong_code attempts=' . $attempts . '/' . $maxAttempts, $now);
 			}
-			$this->codeMapper->update($record);
-			$this->auditMapper->log($link->getId(), $email, 'verify_failed', $ip, $now);
 			return null;
 		}
-
-		$record->setUsed(true);
-		$this->codeMapper->update($record);
-		$this->auditMapper->log($link->getId(), $email, 'verified', $ip, $now);
+		$entity->setUsed(true);
+		$this->codeMapper->update($entity);
+		$this->auditService->record($link->getId(), 'recipient', null, $email, 'verified', 'success', $ip, $userAgent, null, null, $now);
 		return $email;
 	}
 
-	/**
-	 * Resolve the shared node through the owner's folder, so access ends
-	 * automatically when the owner loses access or the file is deleted.
-	 */
-	public function resolveSharedNode(OtpShareLink $link): ?Node {
-		return $this->resolveOwnerNode($link->getOwnerUid(), $link->getFileId());
+	public function recordDownload(OtpShareLink $link, string $email, string $ip, ?string $userAgent = null, ?string $filePath = null): void {
+		$this->auditService->record($link->getId(), 'recipient', null, $email, 'download', 'success', $ip, $userAgent, $filePath);
+	}
+
+	/** Generic audit hook (e.g. download_zip) routed through the hash chain. */
+	public function audit(OtpShareLink $link, string $email, string $action, string $ip, ?string $userAgent = null, ?string $filePath = null, ?string $result = 'success', ?string $detail = null, ?string $actorType = 'recipient', ?string $userId = null): void {
+		$this->auditService->record($link->getId(), $actorType, $userId, $email, $action, $result, $ip, $userAgent, $filePath, $detail);
 	}
 
 	/**
-	 * Resolve a child of a shared folder by relative path. Rejects absolute
-	 * paths and traversal; the result is always inside the shared folder.
+	 * @return \OCA\OtpShare\Db\AuditLog[]
 	 */
-	public function resolveChild(Folder $folder, string $relativePath): ?Node {
-		$relativePath = trim($relativePath, '/');
+	public function getAuditLog(int $linkId): array {
+		return $this->auditMapper->findByLink($linkId);
+	}
+
+	/**
+	 * Resolve the shared node as the owner sees it.
+	 *
+	 * @throws NotFoundException
+	 */
+	public function getOwnerNode(OtpShareLink $link): Node {
+		$userFolder = $this->rootFolder->getUserFolder($link->getOwnerUid());
+		$nodes = $userFolder->getById($link->getFileId());
+		if ($nodes === []) {
+			throw new NotFoundException('Shared file no longer exists');
+		}
+		return $nodes[0];
+	}
+
+	/**
+	 * Resolve a node inside the shared file/folder by relative path.
+	 * An empty path returns the shared node itself. Path traversal
+	 * outside the shared root is rejected.
+	 *
+	 * @throws NotFoundException
+	 */
+	public function resolveSharedNode(OtpShareLink $link, string $relativePath): Node {
+		$root = $this->getOwnerNode($link);
+		$relativePath = trim(str_replace('\\', '/', $relativePath), '/');
 		if ($relativePath === '') {
-			return $folder;
+			return $root;
+		}
+		if (!$root instanceof Folder) {
+			throw new NotFoundException('Not a folder');
 		}
 		foreach (explode('/', $relativePath) as $segment) {
 			if ($segment === '' || $segment === '.' || $segment === '..') {
-				return null;
+				throw new NotFoundException('Invalid path');
 			}
 		}
-		try {
-			$node = $folder->get($relativePath);
-		} catch (NotFoundException) {
-			return null;
-		}
-		// Defence in depth: the resolved path must stay under the folder.
-		$folderPath = rtrim($folder->getPath(), '/') . '/';
-		if (!str_starts_with($node->getPath(), $folderPath)) {
-			return null;
+		$node = $root->get($relativePath);
+		if (!str_starts_with($node->getPath(), $root->getPath() . '/')) {
+			throw new NotFoundException('Path outside shared folder');
 		}
 		return $node;
 	}
 
-	public function recordDownload(OtpShareLink $link, string $email, string $ip): void {
-		$link->setDownloadCount($link->getDownloadCount() + 1);
-		$this->linkMapper->update($link);
-		$this->auditMapper->log($link->getId(), $email, 'download', $ip, time());
-	}
-
-	public function audit(OtpShareLink $link, string $email, string $action, string $ip): void {
-		$this->auditMapper->log($link->getId(), $email, $action, $ip, time());
-	}
-
-	private function resolveOwnerNode(string $ownerUid, int $fileId): ?Node {
-		try {
-			$userFolder = $this->rootFolder->getUserFolder($ownerUid);
-		} catch (\Throwable) {
-			return null;
-		}
-		$nodes = $userFolder->getById($fileId);
-		foreach ($nodes as $node) {
-			if (($node->getPermissions() & Constants::PERMISSION_READ) !== 0
-				&& ($node instanceof File || $node instanceof Folder)) {
-				return $node;
+	/**
+	 * @return array<int, array{name: string, path: string, isFolder: bool, size: int, mtime: int}>
+	 */
+	public function listFolder(Folder $folder, string $basePath = ''): array {
+		$entries = [];
+		foreach ($folder->getDirectoryListing() as $node) {
+			if (($node->getPermissions() & Constants::PERMISSION_READ) === 0) {
+				continue;
 			}
+			$path = $basePath === '' ? $node->getName() : $basePath . '/' . $node->getName();
+			$entries[] = [
+				'name' => $node->getName(),
+				'path' => $path,
+				'isFolder' => $node instanceof Folder,
+				'size' => $node instanceof File ? $node->getSize() : 0,
+				'mtime' => $node->getMTime(),
+			];
 		}
-		return null;
+		usort($entries, static fn (array $a, array $b): int => [$b['isFolder'], strtolower($a['name'])] <=> [$a['isFolder'], strtolower($b['name'])]);
+		return $entries;
+	}
+
+	/**
+	 * @throws \InvalidArgumentException (400) with a human-readable reason
+	 */
+	private function resolveExpiry(?int $expiryDays, ?string $expiryDate, int $now): ?int {
+		$max = $now + self::MAX_EXPIRY_DAYS * 86400;
+		if ($expiryDays !== null && $expiryDate !== null && trim($expiryDate) !== '') {
+			throw new \InvalidArgumentException('Provide either expiryDays or expiryDate, not both.', 400);
+		}
+		if ($expiryDate !== null && trim($expiryDate) !== '') {
+			try {
+				$parsed = new \DateTimeImmutable(trim($expiryDate));
+			} catch (\Exception) {
+				throw new \InvalidArgumentException('expiryDate is not a valid date.', 400);
+			}
+			$expiresAt = $parsed->getTimestamp();
+			if ($expiresAt <= $now) {
+				throw new \InvalidArgumentException('expiryDate must be in the future.', 400);
+			}
+			if ($expiresAt > $max) {
+				throw new \InvalidArgumentException('expiryDate must be at most ' . self::MAX_EXPIRY_DAYS . ' days from now.', 400);
+			}
+			return $expiresAt;
+		}
+		if ($expiryDays !== null) {
+			if ($expiryDays < 1 || $expiryDays > self::MAX_EXPIRY_DAYS) {
+				throw new \InvalidArgumentException('expiryDays must be between 1 and ' . self::MAX_EXPIRY_DAYS . '.', 400);
+			}
+			return $now + $expiryDays * 86400;
+		}
+		$defaultDays = $this->config->getDefaultLinkExpiryDays();
+		return $defaultDays > 0 ? $now + $defaultDays * 86400 : null;
 	}
 }
