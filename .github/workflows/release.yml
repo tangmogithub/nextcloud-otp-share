@@ -13,6 +13,12 @@ jobs:
       HAS_STORE_TOKEN: ${{ secrets.APP_STORE_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
+           - name: Lint PHP files
+        run: |
+          # find does not reliably propagate php -l failures, so check its output.
+          find lib templates appinfo -name '*.php' -exec php -l {} \; > /tmp/php-lint.log 2>&1 || true
+          cat /tmp/php-lint.log
+          ! grep -qE 'Parse error|Fatal error|Errors parsing' /tmp/php-lint.log
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
