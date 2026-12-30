@@ -13,13 +13,16 @@ const ICON = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="
 const EVENT_LABELS = {
 	created: 'Link created',
 	revoked: 'Link revoked',
-	otp_requested: 'Code requested',
-	otp_verified: 'Code verified',
-	otp_failed: 'Code failed',
+	code_requested: 'Code requested',
+	code_request_rejected: 'Code request rejected',
+	verified: 'Verified',
+	code_verified: 'Verified',
+	verify_failed: 'Verification failed',
+	verify_locked: 'Verification locked',
 	link_viewed: 'Link viewed',
-	file_viewed: 'File viewed',
-	file_downloaded: 'File downloaded',
-	zip_downloaded: 'ZIP downloaded',
+	view: 'Viewed',
+	download: 'Downloaded',
+	zip: 'ZIP downloaded',
 }
 
 function esc(value) {
@@ -39,7 +42,7 @@ function isoDay(date) {
 }
 
 function personLabel(entry) {
-	return entry.email || entry.name || 'Unknown'
+	return entry.email || entry.userId || 'Unknown'
 }
 
 class OtpShareSidebarTab extends HTMLElement {
@@ -213,32 +216,27 @@ class OtpShareSidebarTab extends HTMLElement {
 	}
 
 	summaryHtml(data) {
-		const entries = data.entries || []
 		const s = data.summary || {}
-		const count = (types) => entries.filter((e) => types.includes(e.event)).length
-		const views = s.views ?? count(['link_viewed', 'file_viewed'])
-		const downloads = s.downloads ?? count(['file_downloaded'])
-		const zip = s.zipDownloads ?? s.zip_downloads ?? count(['zip_downloaded'])
-		const people = s.people ?? s.uniquePeople ?? new Set(entries.map((e) => personLabel(e))).size
+		const totals = s.totals || {}
 		const integrity = data.integrity
 		const integrityLabel = integrity
-			? (integrity.valid ? 'Integrity ✓ verified' : 'Integrity ✗ check failed')
+			? (integrity.ok ? 'Integrity ✓ verified' : 'Integrity ✗ check failed')
 			: 'Integrity —'
-		const chip = (label, value) => `<span class="otp-share-summary-chip"><strong>${esc(value)}</strong> ${esc(label)}</span>`
+		const chip = (label, value) => `<span class="otp-share-summary-chip"><strong>${esc(value ?? 0)}</strong> ${esc(label)}</span>`
 		return `<div class="otp-share-summary">
-			${chip('views', views)}${chip('people', people)}${chip('downloads', downloads)}${chip('ZIP', zip)}
-			<span class="otp-share-summary-chip otp-share-integrity${integrity && !integrity.valid ? ' is-bad' : ''}">${esc(integrityLabel)}</span>
+			${chip('views', totals.views)}${chip('people', s.uniquePeople)}${chip('downloads', totals.downloads)}${chip('ZIP', totals.zipDownloads)}
+			<span class="otp-share-summary-chip otp-share-integrity${integrity && !integrity.ok ? ' is-bad' : ''}">${esc(integrityLabel)}</span>
 		</div>`
 	}
 
 	byPersonHtml(data) {
-		const rows = data.summary?.byPerson || data.summary?.by_person || []
+		const rows = data.summary?.byPerson || []
 		if (!rows.length) return ''
 		const body = rows.map((row) => `<tr>
-			<td>${esc(row.email || row.name || 'Unknown')}${row.name && row.email ? `<br><span class="otp-share-meta">${esc(row.name)}</span>` : ''}</td>
+			<td>${esc(row.email || 'Unknown')}</td>
 			<td>${esc(row.views ?? 0)}</td><td>${esc(row.downloads ?? 0)}</td>
-			<td>${esc(row.zipDownloads ?? row.zip_downloads ?? 0)}</td>
-			<td>${esc(fmtDate(row.lastSeen ?? row.last_seen))}</td></tr>`).join('')
+			<td>${esc(row.zipDownloads ?? 0)}</td>
+			<td>${esc(fmtDate(row.lastSeen))}</td></tr>`).join('')
 		return `<div class="otp-share-table-wrap"><table class="otp-share-table">
 			<thead><tr><th>Person</th><th>Views</th><th>Downloads</th><th>ZIP</th><th>Last seen</th></tr></thead>
 			<tbody>${body}</tbody></table></div>`
@@ -247,7 +245,7 @@ class OtpShareSidebarTab extends HTMLElement {
 	timelineHtml(id, data) {
 		const entries = data.entries || []
 		const filter = this._filters[id] || 'all'
-		const shown = filter === 'all' ? entries : entries.filter((e) => e.event === filter)
+		const shown = filter === 'all' ? entries : entries.filter((e) => e.action === filter)
 		if (!shown.length) return '<p class="otp-share-meta">No events match this filter.</p>'
 		const groups = new Map()
 		for (const entry of shown) {
@@ -259,8 +257,9 @@ class OtpShareSidebarTab extends HTMLElement {
 			<div class="otp-share-day"><h5>${esc(day)}</h5><ul class="otp-share-timeline">
 			${dayEntries.map((entry) => `<li>
 				<span class="otp-share-event-time">${esc(new Date(entry.createdAt * 1000).toLocaleTimeString())}</span>
-				<strong>${esc(EVENT_LABELS[entry.event] || entry.event)}</strong>
+				<strong>${esc(EVENT_LABELS[entry.action] || entry.action)}</strong>
 				<span>${esc(personLabel(entry))}</span>
+				${entry.filePath ? `<span class="otp-share-meta">${esc(entry.filePath)}</span>` : ''}
 				${entry.detail ? `<span class="otp-share-meta">${esc(entry.detail)}</span>` : ''}
 				${entry.ip ? `<span class="otp-share-meta">${esc(entry.ip)}</span>` : ''}
 				${entry.userAgent ? `<span class="otp-share-meta otp-share-ua">${esc(entry.userAgent)}</span>` : ''}
@@ -274,7 +273,7 @@ class OtpShareSidebarTab extends HTMLElement {
 		if (!data) return '<p class="otp-share-meta">Loading history…</p>'
 		if (data.error) return `<p class="otp-share-error">${esc(data.error)}</p>`
 		const entries = data.entries || []
-		const types = [...new Set(entries.map((e) => e.event))]
+		const types = [...new Set(entries.map((e) => e.action))]
 		const filter = this._filters[link.id] || 'all'
 		const options = ['all', ...types].map((type) => `
 			<option value="${esc(type)}"${filter === type ? ' selected' : ''}>${type === 'all' ? 'All events' : esc(EVENT_LABELS[type] || type)}</option>`).join('')
