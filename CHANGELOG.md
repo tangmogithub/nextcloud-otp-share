@@ -3,6 +3,12 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.5.0] - 2026-12-30
+
+### Added
+
+- Recipient watermark overlay (email, date, link id) on document preview, with admin toggle and text template.
+
 ## [1.4.3] - 2026-12-30
 
 ### Fixed
