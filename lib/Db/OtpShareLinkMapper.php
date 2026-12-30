@@ -30,7 +30,9 @@ class OtpShareLinkMapper extends QBMapper {
 		$qb->select('*')
 			->from($this->getTableName())
 			->where($qb->expr()->eq('token_hash', $qb->createNamedParameter($tokenHash)));
-		return $this->findEntity($qb);
+		/** @var OtpShareLink $link */
+		$link = $this->findEntity($qb);
+		return $link;
 	}
 
 	/**
@@ -55,7 +57,9 @@ class OtpShareLinkMapper extends QBMapper {
 			->from($this->getTableName())
 			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)))
 			->andWhere($qb->expr()->eq('owner_uid', $qb->createNamedParameter($ownerUid)));
-		return $this->findEntity($qb);
+		/** @var OtpShareLink $link */
+		$link = $this->findEntity($qb);
+		return $link;
 	}
 
 	/**
@@ -70,6 +74,43 @@ class OtpShareLinkMapper extends QBMapper {
 		return $this->findEntities($qb);
 	}
 
+	/**
+	 * Links that have ended before $cutoff: expired before it, or
+	 * revoked and created before it. There is no revoked_at column,
+	 * so for revoked links the caller (CleanupJob) must additionally
+	 * check the latest audit entry (link_revoked) before deleting.
+	 *
+	 * @return OtpShareLink[]
+	 */
+	public function findEndedBefore(int $cutoff): array {
+		$qb = $this->db->getQueryBuilder();
+		$expired = $qb->expr()->andX(
+			$qb->expr()->isNotNull('expires_at'),
+			$qb->expr()->lt('expires_at', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT))
+		);
+		$revoked = $qb->expr()->andX(
+			$qb->expr()->eq('revoked', $qb->createNamedParameter(true, IQueryBuilder::PARAM_BOOL)),
+			$qb->expr()->lt('created_at', $qb->createNamedParameter($cutoff, IQueryBuilder::PARAM_INT))
+		);
+		$qb->select('*')
+			->from($this->getTableName())
+			->where($qb->expr()->orX($expired, $revoked))
+			->orderBy('created_at', 'ASC');
+		return $this->findEntities($qb);
+	}
+
+	public function deleteById(int $id): int {
+		$qb = $this->db->getQueryBuilder();
+		$qb->delete($this->getTableName())
+			->where($qb->expr()->eq('id', $qb->createNamedParameter($id, IQueryBuilder::PARAM_INT)));
+		return $qb->executeStatement();
+	}
+
+	/**
+	 * Remove expired links and return how many rows were deleted.
+	 * Audit rows are intentionally retained here; CleanupJob owns
+	 * the retention policy (see findEndedBefore()).
+	 */
 	public function deleteExpired(int $now): int {
 		$qb = $this->db->getQueryBuilder();
 		$qb->delete($this->getTableName())
