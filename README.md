@@ -10,7 +10,7 @@ giving recipients an account and without SSO.
 
 ## How it works
 
-1. The administrator sets the allowed email domains under
+1. The administrator sets the Default allowed email domains (policy) under
    **Administration settings → Sharing → OTP Share**.
 2. A user opens a file's sidebar in Files, goes to the **OTP Share** tab and
    creates a link. The link is shown once; copy it and send it to recipients
@@ -25,8 +25,9 @@ giving recipients an account and without SSO.
 
 ## Features
 
-- Optional per-link recipient restriction: restrict a link to comma-separated email addresses or domains (e.g. `partner.com, a@x.com`, max 50). Empty uses the admin allowed domains; when set, only those recipients can request a code (masked hint shown to recipients). The copy box provides a ready-to-send message with the masked recipients, OTP method and expiry
-- Admin-configured allowed domains (exact match; subdomains must be listed
+- Recipient builder in the sidebar: add chips with the input + Add button (Enter adds; example pattern buttons included). A domain (`@domain` or `domain`) means Everyone @domain — the WHOLE DOMAIN; an email means a SPECIFIC PERSON; mixing is allowed (max 50), with inline invalid/duplicate/covered errors and a summary line. Empty uses the Default allowed email domains (policy); when set, only those recipients can request a code (masked hint shown to recipients).
+- Custom OTP email message: admin template `otp_email_message` plus an optional per-link message (max 1000 characters, per-link overrides admin), shown above the code in the OTP email and on the recipient page, with live preview. Placeholders `{file}` `{sender}` `{expiry}` (GMT+7) `{recipients}` (masked). Privacy warning: `{file}` reveals the file name before verification. The copy box provides a ready-to-send message with the masked recipients, OTP method and expiry
+- Default allowed email domains (policy), admin-configured (exact match; subdomains must be listed
   separately)
 - Configurable code length, code expiry, attempt limit, resend cooldown,
   verified-session duration and default link expiry

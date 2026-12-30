@@ -44,7 +44,7 @@ class ShareController extends Controller {
 	}
 
 	#[NoAdminRequired]
-	public function create(int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $recipients = null): JSONResponse {
+	public function create(int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $recipients = null, ?string $message = null): JSONResponse {
 		$user = $this->userSession->getUser();
 		if ($user === null) {
 			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
@@ -58,6 +58,7 @@ class ShareController extends Controller {
 				$this->request->getRemoteAddress(),
 				$this->request->getHeader('User-Agent'),
 				$recipients,
+				$message,
 			);
 		} catch (\InvalidArgumentException $e) {
 			return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
@@ -78,7 +79,7 @@ class ShareController extends Controller {
 			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
 		}
 		$links = $this->linkMapper->findByOwnerAndFile($user->getUID(), $fileId);
-		return new JSONResponse(['links' => $links, 'allowedDomains' => $this->config->getAllowedDomains()]);
+		return new JSONResponse(['links' => $links, 'allowedDomains' => $this->config->getAllowedDomains(), 'otpEmailMessage' => $this->config->getOtpEmailMessage()]);
 	}
 
 	#[NoAdminRequired]

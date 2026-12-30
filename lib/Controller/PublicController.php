@@ -52,10 +52,11 @@ class PublicController extends Controller {
 
 		$email = $this->verifiedEmail($link);
 		if ($email === null) {
-			// No file name or metadata is exposed before verification.
+			// No file name or metadata is exposed before verification, except a file name the sender/admin explicitly put in the custom message via {file}.
 			return $this->render('request', [
 				'token' => $token,
 				'recipientsHint' => DomainValidator::maskedRecipientsHint($link->getRecipients()),
+				'customMessage' => $this->shareService->renderMessage($link),
 				'domains' => DomainValidator::maskedRecipientsHint($link->getRecipients()) === '' ? $this->config->getAllowedDomains() : [],
 				'message' => $this->session->get('otp_share_message'),
 			]);
@@ -141,6 +142,7 @@ class PublicController extends Controller {
 			$response = $this->render('request', [
 				'token' => $token,
 				'recipientsHint' => DomainValidator::maskedRecipientsHint($link->getRecipients()),
+				'customMessage' => $this->shareService->renderMessage($link),
 				'domains' => DomainValidator::maskedRecipientsHint($link->getRecipients()) === '' ? $this->config->getAllowedDomains() : [],
 				'message' => 'failed',
 				'email' => $email,

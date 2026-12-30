@@ -33,6 +33,12 @@ class ConfigService {
 		$raw = trim($this->appConfig->getValueString(Application::APP_ID, 'allowed_domains', '')); return DomainValidator::parseDomainList($raw);
 	}
 
+	/** Admin template (1.7.0); per-link message overrides it. Placeholders: {file} {sender} {expiry} {recipients}. */
+	public function getOtpEmailMessage(): ?string {
+		$raw = trim($this->appConfig->getValueString(Application::APP_ID, 'otp_email_message', ''));
+		return $raw === '' ? null : mb_substr($raw, 0, MessageTemplate::MAX_LENGTH);
+	}
+
 	public function getOtpLength(): int {
 		return $this->clampInt('otp_length', 6, 4, 10);
 	}

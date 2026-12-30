@@ -59,7 +59,7 @@ class ShareService {
 	 * @throws NotFoundException if the node does not exist for the owner
 	 * @throws \InvalidArgumentException (400) on invalid expiry
 	 */
-	public function createLink(string $ownerUid, int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $ip = null, ?string $userAgent = null, ?string $recipients = null): array {
+	public function createLink(string $ownerUid, int $fileId, ?int $expiryDays = null, ?string $expiryDate = null, ?string $ip = null, ?string $userAgent = null, ?string $recipients = null, ?string $message = null): array {
 		$now = time();
 		$expiresAt = $this->resolveExpiry($expiryDays, $expiryDate, $now);
 		$userFolder = $this->rootFolder->getUserFolder($ownerUid);
@@ -78,6 +78,7 @@ class ShareService {
 		$link->setExpiresAt($expiresAt);
 		$link->setRevoked(false);
 		$link->setRecipients(DomainValidator::normalizeRecipients($recipients));
+		$link->setMessage(MessageTemplate::normalize($message));
 			$link->setCreatedAt($now);
 		/** @var OtpShareLink $inserted */
 		$inserted = $this->linkMapper->insert($link);
@@ -106,6 +107,13 @@ class ShareService {
 	 */
 	public function getLinkByToken(string $token): OtpShareLink {
 		return $this->linkMapper->findByTokenHash(hash('sha256', $token));
+	}
+
+	/** Rendered custom message (per-link overrides admin template); recipients masked, expiry GMT+7. */
+	public function renderMessage(OtpShareLink $link): ?string {
+		$template = $link->getMessage() ?? $this->config->getOtpEmailMessage();
+		$expiry = $link->getExpiresAt() === null ? 'no expiry' : (new \DateTimeImmutable('@' . $link->getExpiresAt()))->setTimezone(new \DateTimeZone('Asia/Bangkok'))->format('Y-m-d H:i') . ' (GMT+7)';
+		return MessageTemplate::render($template, ['file' => $link->getFileName(), 'sender' => $link->getOwnerUid(), 'expiry' => $expiry, 'recipients' => DomainValidator::maskedRecipientsHint($link->getRecipients()) ?? '']);
 	}
 
 	public function isUsable(OtpShareLink $link, ?int $now = null): bool {
@@ -159,7 +167,7 @@ class ShareService {
 		$entity->setCreatedAt($now);
 		$entity->setExpiresAt($now + $this->config->getOtpExpiryMinutes() * 60);
 		$this->codeMapper->insert($entity);
-		$this->mailService->sendCode($email, $code, $this->config->getOtpExpiryMinutes(), DomainValidator::maskedRecipientsHint($link->getRecipients()));
+		$this->mailService->sendCode($email, $code, $this->config->getOtpExpiryMinutes(), DomainValidator::maskedRecipientsHint($link->getRecipients()), $this->renderMessage($link));
 		$this->auditService->record($link->getId(), 'recipient', null, $email, 'code_requested', 'success', $ip, $userAgent, null, null, $now);
 		return true;
 	}

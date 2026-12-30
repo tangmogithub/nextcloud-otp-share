@@ -60,6 +60,15 @@ function parseRecipientsInput(raw) {
 	return { entries: [...new Set(entries)], error: '' }
 }
 
+// Recipient builder (1.7.0): domain = Everyone @domain (WHOLE DOMAIN); email = SPECIFIC PERSON; mixing allowed.
+function recipientLabel(entry) { return entry.includes('@') ? entry + ' (SPECIFIC PERSON)' : 'Everyone @' + entry + ' (WHOLE DOMAIN)' }
+function validateRecipientAddition(entry, entries) {
+	if (entries.includes(entry)) return 'Duplicate: ' + recipientLabel(entry) + ' is already added.'
+	if (entry.includes('@')) { const domain = entry.split('@')[1]; if (entries.includes(domain)) return 'Covered: ' + entry + ' is already covered by Everyone @' + domain + ' (WHOLE DOMAIN).' }
+	else { const covered = entries.find((e) => e.endsWith('@' + entry)); if (covered) return 'Covered: Everyone @' + entry + ' (WHOLE DOMAIN) already covers ' + covered + ' — remove that chip first.' }
+	return ''
+}
+function renderMessagePreview(template, vars) { let out = String(template || ''); for (const key of Object.keys(vars)) out = out.split('{' + key + '}').join(vars[key]); return out }
 function maskedRecipientsHint(entries) {
 	const masked = (entries || []).map((entry) => {
 		if (!entry.includes('@')) return `*@${entry}`
@@ -87,7 +96,7 @@ class OtpShareSidebarTab extends HTMLElement {
 		this._customDate = ''
 			this._recipients = ''
 			this._createdRecipients = ''
-			this._allowedDomains = []
+			this._allowedDomains = []; this._recipientEntries = []; this._recipientError = ''; this._message = ''; this._otpEmailMessage = ''
 	}
 
 	set node(value) {
@@ -103,7 +112,7 @@ class OtpShareSidebarTab extends HTMLElement {
 		this._customDate = ''
 			this._recipients = ''
 			this._createdRecipients = ''
-			this._allowedDomains = []
+			this._allowedDomains = []; this._recipientEntries = []; this._recipientError = ''; this._message = ''; this._otpEmailMessage = ''
 		this.render()
 		this.load()
 	}
@@ -117,7 +126,7 @@ class OtpShareSidebarTab extends HTMLElement {
 				params: { fileId: this._node.fileid },
 			})
 			this._links = data.links || []
-				this._allowedDomains = data.allowedDomains || []
+				this._allowedDomains = data.allowedDomains || []; this._otpEmailMessage = data.otpEmailMessage || ''
 			const def = data.defaultExpiryDays ?? data.default_expiry_days
 			if (typeof def === 'number' && def >= 0) {
 				this._defaultDays = def
@@ -133,13 +142,13 @@ class OtpShareSidebarTab extends HTMLElement {
 
 	async create() {
 		this._error = ''
-		const recipients = parseRecipientsInput(this._recipients)
+		const pending = this.querySelector('.otp-share-recipients-input')?.value.trim(); if (pending) { this.addRecipient(pending); if (this._recipientError) return } const recipients = { entries: this._recipientEntries, error: this._recipientError }
 			if (recipients.error) {
 				this._error = recipients.error
 				this.render()
 				return
 			}
-			const payload = { fileId: this._node.fileid, recipients: recipients.entries.join(', ') }
+			const payload = { fileId: this._node.fileid, recipients: recipients.entries.join(', '), message: this._message.trim() || null }
 		if (this._expiryChoice === 'custom') {
 			if (!this._customDate) {
 				this._error = 'Choose a custom expiry date.'
@@ -347,7 +356,7 @@ This link expires: ${fmtDate(this._createdExpiry)}.`
 				<span class="otp-share-status is-${status.toLowerCase()}">${status}</span>
 				<span class="otp-share-meta">Created ${esc(fmtDate(link.createdAt))} · Expires ${esc(fmtDate(link.expiresAt))}</span>
 			</div>
-			<p class="otp-share-meta otp-share-recipients">${link.recipients ? `Restricted to: ${esc(link.recipients)}` : `Allowed domains (admin): ${esc(this._allowedDomains.length ? this._allowedDomains.join(', ') : 'none configured')}`}</p>
+			<p class="otp-share-meta otp-share-recipients">${link.recipients ? `Restricted to: ${esc(link.recipients)}` : `Default allowed email domains (policy): ${esc(this._allowedDomains.length ? this._allowedDomains.join(', ') : 'none configured')}`}</p>
 			<div class="otp-share-link-actions">
 				<button type="button" data-history="${link.id}" aria-expanded="${open}">${open ? 'Hide history' : 'History'}</button>
 				${!link.revokedAt && !expired ? `<button type="button" data-revoke="${link.id}">Revoke</button>` : ''}
@@ -356,22 +365,43 @@ This link expires: ${fmtDate(this._createdExpiry)}.`
 		</li>`
 	}
 
+	addRecipient(raw) {
+		const parts = String(raw || '').split(/[,;]/).map((s) => s.trim()).filter(Boolean)
+		if (!parts.length) { this._recipientError = 'Invalid: enter a domain (@domain) or an email address.'; this.render(); return }
+		for (const part of parts) {
+			const parsed = parseRecipientsInput(part)
+			if (parsed.error || !parsed.entries.length) { this._recipientError = 'Invalid: ' + part + ' is not a valid domain or email address.'; this.render(); return }
+			for (const entry of parsed.entries) { const err = validateRecipientAddition(entry, this._recipientEntries); if (err) { this._recipientError = err; this.render(); return } this._recipientEntries.push(entry) }
+		}
+		this._recipientError = ''; this.render(); this.querySelector('.otp-share-recipients-input')?.focus()
+	}
+	recipientsBuilderHtml() {
+		const d = this._allowedDomains[0] || 'example.com'
+		const chips = this._recipientEntries.map((e, i) => `<span class="otp-share-chip">${esc(recipientLabel(e))}<button type="button" data-remove-recipient="${i}" aria-label="Remove ${esc(recipientLabel(e))}">×</button></span>`).join('')
+		const summary = this._recipientEntries.length ? this._recipientEntries.map(recipientLabel).join('; ') : (this._allowedDomains.length ? 'Default: ' + this._allowedDomains.map((x) => 'Everyone @' + x + ' (WHOLE DOMAIN)').join('; ') + ' — Default allowed email domains (policy)' : 'Default: any email domain (no policy restriction)')
+		return `<div class="otp-share-recipients-builder"><label class="otp-share-recipients-label">Restrict to recipients (optional)<span class="otp-share-recipient-row"><input type="text" class="otp-share-recipients-input" placeholder="@${esc(d)} or person@${esc(d)}" autocomplete="off"><button type="button" data-action="add-recipient">Add</button></span></label><div class="otp-share-examples"><button type="button" data-example="@${esc(d)}">Everyone @${esc(d)}</button><button type="button" data-example="person@${esc(d)}">person@${esc(d)}</button><button type="button" data-example="@${esc(d)},person@partner.example">Mix: Everyone @${esc(d)} + person@partner.example</button></div>${chips ? `<div class="otp-share-chips">${chips}</div>` : ''}${this._recipientError ? `<p class="otp-share-error">${esc(this._recipientError)}</p>` : ''}<p class="otp-share-meta otp-share-recipients-summary">${esc(summary)}</p><p class="otp-share-meta">Enter a domain (@domain or domain) for Everyone @domain — the WHOLE DOMAIN — or an email for a SPECIFIC PERSON, then Add or press Enter. Mixing is allowed (max 50). Leave empty to use the Default allowed email domains (policy).</p></div>`
+	}
+	messageHtml() {
+		const effective = this._message || this._otpEmailMessage
+		const preview = renderMessagePreview(effective, { file: this._node?.name || 'file', sender: 'you', expiry: String(this._expiryChoice || 'no expiry'), recipients: maskedRecipientsHint(this._recipientEntries.length ? this._recipientEntries : this._allowedDomains) })
+		return `<label class="otp-share-message-label">Custom OTP email message (optional, per link)<textarea class="otp-share-message-input" maxlength="1000" rows="3" placeholder="${esc(this._otpEmailMessage || 'Shown above the code in the OTP email and on the recipient page.')}">${esc(this._message)}</textarea></label><p class="otp-share-meta">Max 1000 characters (<span class="otp-share-message-count">${this._message.length}</span>/1000). Placeholders: {file} {sender} {expiry} {recipients} (recipients are masked). Leave empty to use the admin template.</p>${effective.includes('{file}') ? '<p class="otp-share-error">Privacy warning: {file} reveals the file name in the OTP email and on the recipient page before verification.</p>' : ''}<p class="otp-share-meta">Live preview:</p><p class="otp-share-message-preview">${esc(preview || 'No custom message.')}</p>`
+	}
 	render() {
 		if (!this._node) { this.innerHTML = ''; return }
 		this.innerHTML = `<div class="otp-share-tab">
 			<p>Create a secure link. Recipients enter their email, receive a one-time code, and can then view or download this ${this._node.type === 'folder' ? 'folder' : 'file'}.</p>
-			<label class="otp-share-recipients-label">Restrict to recipients (optional)
-				<input type="text" class="otp-share-recipients-input" placeholder="partner.com, a@x.com" value="${esc(this._recipients)}" autocomplete="off">
-			</label>
-			<p class="otp-share-meta">Comma-separated email addresses or domains (max 50). Leave empty to use the admin allowed domains${this._allowedDomains.length ? `: ${esc(this._allowedDomains.join(', '))}` : ''}. If set, only these recipients can request a code.</p>
-			${this.expiryHtml()}
-			<button type="button" class="primary" data-action="create">Create OTP link</button>
+			${this.recipientsBuilderHtml()}${this.messageHtml()}${this.expiryHtml()}<button type="button" class="primary" data-action="create">Create OTP link</button>
 			${this.copyBoxHtml()}
 			${this._error ? `<p class="otp-share-error">${esc(this._error)}</p>` : ''}
 			${this._links.length ? `<ul class="otp-share-links">${this._links.map((link) => this.linkHtml(link)).join('')}</ul>` : '<p class="otp-share-meta">No links yet for this item.</p>'}
 			<p><a href="${generateUrl('/apps/otp_share/manage')}" target="_blank" rel="noreferrer">Manage all my OTP links</a></p>
 		</div>`
 		this.querySelector('[data-action="create"]')?.addEventListener('click', () => this.create())
+		this.querySelector('[data-action="add-recipient"]')?.addEventListener('click', () => this.addRecipient(this.querySelector('.otp-share-recipients-input')?.value))
+		this.querySelector('.otp-share-recipients-input')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); this.addRecipient(e.target.value) } })
+		this.querySelectorAll('[data-remove-recipient]').forEach((el) => el.addEventListener('click', () => { this._recipientEntries.splice(Number(el.dataset.removeRecipient), 1); this._recipientError = ''; this.render() }))
+		this.querySelectorAll('[data-example]').forEach((el) => el.addEventListener('click', () => this.addRecipient(el.dataset.example)))
+		this.querySelector('.otp-share-message-input')?.addEventListener('input', (e) => { this._message = e.target.value; const effective = this._message || this._otpEmailMessage; const preview = this.querySelector('.otp-share-message-preview'); if (preview) preview.textContent = renderMessagePreview(effective, { file: this._node?.name || 'file', sender: 'you', expiry: String(this._expiryChoice || 'no expiry'), recipients: maskedRecipientsHint(this._recipientEntries.length ? this._recipientEntries : this._allowedDomains) }) || 'No custom message.'; const count = this.querySelector('.otp-share-message-count'); if (count) count.textContent = String(this._message.length) })
 		this.querySelector('[data-action="copy"]')?.addEventListener('click', () => this.copyCreated())
 		this.querySelector('[data-action="dismiss-copy"]')?.addEventListener('click', () => {
 			this._createdUrl = ''; this._copied = false; this.render()

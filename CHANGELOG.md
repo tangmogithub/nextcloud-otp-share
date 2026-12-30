@@ -3,6 +3,14 @@
 All notable changes to OTP Share are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/).
 
+## [1.7.0] - 2026-12-30
+
+### Added
+
+- Recipient builder in the sidebar replaces the free-text field: input + Add button (Enter adds), removable chips, example pattern buttons, summary line and inline invalid/duplicate/covered errors. A domain (`@domain` or `domain`) means Everyone @domain — the WHOLE DOMAIN; an email means a SPECIFIC PERSON; mixing is allowed. Empty uses the Default allowed email domains (policy) (global setting renamed to say so).
+- Custom OTP email message: admin template `otp_email_message` plus an optional per-link message (max 1000 characters, per-link overrides admin), shown above the code in the OTP email and on the recipient page, with live preview in the sidebar. Placeholders `{file}` `{sender}` `{expiry}` (GMT+7) `{recipients}` (masked); privacy warning when `{file}` is used, as it reveals the file name before verification.
+- Database migration adds a nullable `message` column; existing links are unchanged (admin template applies). 1.6 recipient logic and the GMT+7 watermark are unchanged.
+
 ## [1.6.0] - 2026-12-30
 
 ### Added

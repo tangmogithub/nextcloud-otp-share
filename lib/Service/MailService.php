@@ -25,12 +25,13 @@ class MailService {
 	 * Send a one-time code using Nextcloud's configured mailer (the server's
 	 * SMTP settings). The file name is deliberately not included.
 	 */
-	public function sendCode(string $email, string $code, int $expiryMinutes, ?string $recipientsHint = null): bool {
+	public function sendCode(string $email, string $code, int $expiryMinutes, ?string $recipientsHint = null, ?string $customMessage = null): bool {
 		try {
 			$template = $this->mailer->createEMailTemplate('otp_share.code');
 			$template->setSubject($this->l10n->t('Your one-time code: %s', [$code]));
 			$template->addHeader();
 			$template->addHeading($this->l10n->t('One-time code'));
+			if ($customMessage !== null && $customMessage !== '') { $template->addBodyText($customMessage); }
 			$template->addBodyText($this->l10n->t('Use this code to open the shared file:'));
 			$template->addBodyText($code);
 			$template->addBodyText($this->l10n->t('The code expires in %n minute(s). If you did not request it, you can ignore this email.', $expiryMinutes));

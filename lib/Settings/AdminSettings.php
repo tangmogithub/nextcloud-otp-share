@@ -31,10 +31,18 @@ class AdminSettings implements IDeclarativeSettingsForm {
 			'fields' => [
 				[
 					'id' => 'allowed_domains',
-					'title' => 'Allowed email domains',
+					'title' => 'Default allowed email domains (policy)',
 					'description' => 'Default for links without a per-link recipient restriction. If a link restricts recipients (email addresses or domains, max 50), only those can request a code and they replace these domains for that link. Comma or space separated, for example: example.org, example.com. Only recipients with an email address at one of these domains can request a code. Leave empty to disable code requests.',
 					'type' => DeclarativeSettingsTypes::TEXT,
 					'placeholder' => 'example.org',
+					'default' => '',
+				],
+				[
+					'id' => 'otp_email_message',
+					'title' => 'Custom OTP email message (admin template)',
+					'description' => 'Shown above the code in the OTP email and on the recipient page. A per-link message overrides this. Max 1000 characters. Placeholders: {file} {sender} {expiry} {recipients} (recipients are masked). Privacy warning: {file} reveals the file name before verification.',
+					'type' => DeclarativeSettingsTypes::TEXT,
+					'placeholder' => 'Hello, {sender} shared a file with you. It expires {expiry}.',
 					'default' => '',
 				],
 				[

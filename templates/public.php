@@ -70,6 +70,7 @@ $isViewer = $state === 'browse' && empty($_['isFolder']); $humanSize = static fu
 		<?php if ($pending === ''): ?>
 			<h3><?php p($_['publicHeading']); ?></h3>
 			<p><?php p($_['publicIntro']); ?></p>
+		<?php if (!empty($_['customMessage'])): ?><p class="otp-share-custom-message"><?php p($_['customMessage']); ?></p><?php endif; ?>
 			<?php if (!empty($_['recipientsHint'])): ?>
 				<p class="otp-share-recipients-hint"><?php p($l->t('This link is restricted to: %s. Only these recipients can request a code.', [$_['recipientsHint']])); ?></p>
 			<?php endif; ?>
