@@ -284,7 +284,7 @@ class PublicController extends Controller {
 			return $this->render('tooLarge', ['token' => $token], Http::STATUS_REQUEST_ENTITY_TOO_LARGE);
 		}
 
-		$this->shareService->recordDownload($link, $email, $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $path !== '' ? $link->getFileName() . '/' . $path : $link->getFileName());
+		$this->shareService->audit($link, $email, 'download_zip', $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'), $path !== '' ? $link->getFileName() . '/' . $path . '/' : $link->getFileName() . '/', 'success', 'zip'); $this->linkMapper->incrementDownloadCount($link->getId());
 		$stream = fopen($tmpFile, 'rb');
 		register_shutdown_function(static function () use ($tmpFile): void {
 			@unlink($tmpFile);
