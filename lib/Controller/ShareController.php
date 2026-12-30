@@ -11,7 +11,6 @@ namespace OCA\OtpShare\Controller;
 
 use OCA\OtpShare\AppInfo\Application;
 use OCA\OtpShare\Db\AuditLogMapper;
-use OCA\OtpShare\Db\OtpShareLink;
 use OCA\OtpShare\Db\OtpShareLinkMapper;
 use OCA\OtpShare\Service\AuditService;
 use OCA\OtpShare\Service\ShareService;
@@ -42,21 +41,16 @@ class ShareController extends Controller {
 		parent::__construct(Application::APP_ID, $request);
 	}
 
-	/**
-	 * @param string[] $emails
-	 */
 	#[NoAdminRequired]
-	public function create(int $fileId, array $emails, bool $allowDownload = true, ?int $expiryDays = null, ?string $expiryDate = null): JSONResponse {
-		$uid = $this->userSession->getUser()?->getUID();
-		if ($uid === null) {
-			return new JSONResponse(['error' => 'not_authenticated'], Http::STATUS_UNAUTHORIZED);
+	public function create(int $fileId, ?int $expiryDays = null, ?string $expiryDate = null): JSONResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
 		}
 		try {
-			$link = $this->shareService->createLink(
-				$uid,
+			$result = $this->shareService->createLink(
+				$user->getUID(),
 				$fileId,
-				$emails,
-				$allowDownload,
 				$expiryDays,
 				$expiryDate,
 				$this->request->getRemoteAddress(),
@@ -65,29 +59,39 @@ class ShareController extends Controller {
 		} catch (\InvalidArgumentException $e) {
 			return new JSONResponse(['error' => $e->getMessage()], Http::STATUS_BAD_REQUEST);
 		} catch (NotFoundException) {
-			return new JSONResponse(['error' => 'file_not_found'], Http::STATUS_NOT_FOUND);
+			return new JSONResponse(['error' => 'file not found'], Http::STATUS_NOT_FOUND);
 		}
+		$link = $result['link'];
 		return new JSONResponse([
-			'id' => $link->getId(),
-			'token' => $link->getToken(),
-			'url' => $this->urlGenerator->linkToRouteAbsolute('otp_share.public.show', ['token' => $link->getToken()]),
-			'expiresAt' => $link->getExpiresAt(),
-		]);
+			'link' => $link,
+			'url' => $this->urlGenerator->linkToRouteAbsolute('otp_share.public.show', ['token' => $result['token']]),
+		], Http::STATUS_CREATED);
 	}
 
 	#[NoAdminRequired]
-	public function revoke(int $id): JSONResponse {
-		$uid = $this->userSession->getUser()?->getUID();
-		if ($uid === null) {
-			return new JSONResponse(['error' => 'not_authenticated'], Http::STATUS_UNAUTHORIZED);
+	public function index(int $fileId): JSONResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
 		}
-		$link = $this->ownedLink($id, $uid);
-		if ($link === null) {
-			return new JSONResponse(['error' => 'not_found'], Http::STATUS_NOT_FOUND);
+		$links = $this->linkMapper->findByOwnerAndFile($user->getUID(), $fileId);
+		return new JSONResponse(['links' => $links]);
+	}
+
+	#[NoAdminRequired]
+	public function destroy(int $id): JSONResponse {
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
+		}
+		try {
+			$link = $this->linkMapper->findByIdAndOwner($id, $user->getUID());
+		} catch (\OCP\AppFramework\Db\DoesNotExistException) {
+			return new JSONResponse(['error' => 'link not found'], Http::STATUS_NOT_FOUND);
 		}
 		$this->shareService->revokeLink(
 			$link,
-			$uid,
+			$user->getUID(),
 			$this->request->getRemoteAddress(),
 			$this->request->getHeader('User-Agent'),
 		);
@@ -96,42 +100,61 @@ class ShareController extends Controller {
 
 	#[NoAdminRequired]
 	public function audit(int $id): JSONResponse {
-		$uid = $this->userSession->getUser()?->getUID();
-		if ($uid === null) {
-			return new JSONResponse(['error' => 'not_authenticated'], Http::STATUS_UNAUTHORIZED);
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
 		}
-		if ($this->ownedLink($id, $uid) === null) {
-			return new JSONResponse(['error' => 'not_found'], Http::STATUS_NOT_FOUND);
+		try {
+			$link = $this->linkMapper->findByIdAndOwner($id, $user->getUID());
+		} catch (\OCP\AppFramework\Db\DoesNotExistException) {
+			return new JSONResponse(['error' => 'link not found'], Http::STATUS_NOT_FOUND);
+		}
+		$entries = [];
+		foreach ($this->auditMapper->findByLink($link->getId()) as $entry) {
+			$entries[] = [
+				'action' => $entry->getAction(),
+				'result' => $entry->getResult(),
+				'actorType' => $entry->getActorType(),
+				'userId' => $entry->getUserId(),
+				'email' => $entry->getEmail(),
+				'filePath' => $entry->getFilePath(),
+				'ip' => $entry->getIp(),
+				'userAgent' => $entry->getUserAgent(),
+				'detail' => $entry->getDetail(),
+				'createdAt' => $entry->getCreatedAt(),
+			];
 		}
 		return new JSONResponse([
-			'entries' => $this->shareService->audit($id),
-			'summary' => $this->auditService->summary($id),
-			'integrity' => $this->auditService->verifyChain($id),
+			'entries' => $entries,
+			'summary' => $this->auditService->summary($link->getId()),
+			'integrity' => $this->auditService->verifyChain($link->getId()),
 		]);
 	}
 
 	#[NoAdminRequired]
 	public function exportCsv(int $id): DataDownloadResponse|JSONResponse {
-		$uid = $this->userSession->getUser()?->getUID();
-		if ($uid === null) {
-			return new JSONResponse(['error' => 'not_authenticated'], Http::STATUS_UNAUTHORIZED);
+		$user = $this->userSession->getUser();
+		if ($user === null) {
+			return new JSONResponse(['error' => 'not authenticated'], Http::STATUS_UNAUTHORIZED);
 		}
-		if ($this->ownedLink($id, $uid) === null) {
-			return new JSONResponse(['error' => 'not_found'], Http::STATUS_NOT_FOUND);
+		try {
+			$link = $this->linkMapper->findByIdAndOwner($id, $user->getUID());
+		} catch (\OCP\AppFramework\Db\DoesNotExistException) {
+			return new JSONResponse(['error' => 'link not found'], Http::STATUS_NOT_FOUND);
 		}
 		// Log the export first so the exported file includes this event.
 		$this->auditService->record(
-			$id,
+			$link->getId(),
 			'audit_exported',
 			$this->request->getRemoteAddress(),
 			'',
 			'owner',
-			$uid,
+			$user->getUID(),
 			$this->request->getHeader('User-Agent'),
 			null,
 			'success',
 		);
-		$entries = array_reverse($this->auditMapper->findByLink($id, 10000));
+		$entries = array_reverse($this->auditMapper->findByLink($link->getId(), 10000));
 		$stream = fopen('php://temp', 'r+');
 		fputcsv($stream, ['time_utc', 'action', 'result', 'actor_type', 'user_id', 'email', 'file_path', 'ip', 'user_agent', 'detail', 'prev_hash', 'row_hash']);
 		foreach ($entries as $entry) {
@@ -153,7 +176,7 @@ class ShareController extends Controller {
 		rewind($stream);
 		$csv = stream_get_contents($stream);
 		fclose($stream);
-		$filename = 'otp-share-audit-' . $id . '-' . gmdate('Ymd-His') . '.csv';
+		$filename = 'otp-share-audit-' . $link->getId() . '-' . gmdate('Ymd-His') . '.csv';
 		return new DataDownloadResponse($csv === false ? '' : $csv, $filename, 'text/csv; charset=utf-8');
 	}
 
@@ -164,14 +187,5 @@ class ShareController extends Controller {
 			return "'" . $value;
 		}
 		return $value;
-	}
-
-	private function ownedLink(int $id, string $uid): ?OtpShareLink {
-		try {
-			$link = $this->linkMapper->find($id);
-		} catch (\OCP\AppFramework\Db\DoesNotExistException) {
-			return null;
-		}
-		return $link->getOwnerUid() === $uid ? $link : null;
 	}
 }
