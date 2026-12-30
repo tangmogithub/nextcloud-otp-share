@@ -130,6 +130,9 @@ class PublicController extends Controller {
 		if ($link === null) {
 			return $this->render('invalid', ['token' => $token], Http::STATUS_NOT_FOUND);
 		}
+		if ($email === '') {
+			$email = (string)($this->session->get('otp_share_pending_email') ?? '');
+		}
 		$verified = $this->shareService->verifyCode($link, $email, $code, $this->request->getRemoteAddress(), $this->request->getHeader('User-Agent'));
 		if ($verified === null) {
 			$response = $this->render('request', [
