@@ -19,12 +19,12 @@ $isViewer = $state === 'browse' && empty($_['isFolder']);
 <div class="otp-share-viewer">
 	<header class="otp-share-viewer-head">
 		<div class="otp-share-viewer-title">
-			<strong><?php p($_['fileName']); ?></strong>
-			<span class="otp-share-viewer-verified"><?php p($l->t('Verified as %s', [$_['verifiedEmail']])); ?></span>
+			<strong><?php p($_['name']); ?></strong>
+			<span class="otp-share-viewer-verified"><?php p($l->t('Verified as %s', [$_['email']])); ?></span>
 		</div>
 		<div class="otp-share-viewer-actions">
 			<?php if (!empty($_['parentPath'])): ?>
-				<a class="button" href="<?php p($_['browseUrl'] . '?path=' . urlencode((string)$_['parentPath'])); ?>"><?php p($l->t('Back')); ?></a>
+				<a class="button" href="<?php p($_['parentUrl']); ?>"><?php p($l->t('Back')); ?></a>
 			<?php endif; ?>
 			<a class="button primary" href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download')); ?></a>
 		</div>
@@ -33,7 +33,7 @@ $isViewer = $state === 'browse' && empty($_['isFolder']);
 	<?php if (in_array($previewKind, ['image', 'video', 'audio'], true)): ?>
 		<div class="otp-share-viewer-body otp-share-viewer-media">
 			<?php if ($previewKind === 'image'): ?>
-				<img class="otp-share-preview-image" src="<?php p($_['previewUrl']); ?>" alt="<?php p($_['fileName']); ?>">
+				<img class="otp-share-preview-image" src="<?php p($_['previewUrl']); ?>" alt="<?php p($_['name']); ?>">
 			<?php elseif ($previewKind === 'video'): ?>
 				<video class="otp-share-preview-video" controls src="<?php p($_['previewUrl']); ?>"></video>
 			<?php else: ?>
@@ -96,18 +96,18 @@ $isViewer = $state === 'browse' && empty($_['isFolder']);
 			</form>
 		<?php endif; ?>
 	<?php elseif ($state === 'browse'): ?>
-		<p class="otp-share-verified"><?php p($l->t('Verified as %s', [$_['verifiedEmail']])); ?></p>
-		<h3><?php p($_['fileName']); ?></h3>
+		<p class="otp-share-verified"><?php p($l->t('Verified as %s', [$_['email']])); ?></p>
+		<h3><?php p($_['name']); ?></h3>
 		<?php if (!empty($_['parentPath'])): ?>
-			<p><a class="button" href="<?php p($_['browseUrl'] . '?path=' . urlencode((string)$_['parentPath'])); ?>"><?php p($l->t('Back')); ?></a></p>
+			<p><a class="button" href="<?php p($_['parentUrl']); ?>"><?php p($l->t('Back')); ?></a></p>
 		<?php endif; ?>
-		<p><a class="button primary" href="<?php p($_['downloadUrl']); ?>"><?php p($l->t('Download folder (ZIP)')); ?></a></p>
+		<p><a class="button primary" href="<?php p($_['zipUrl']); ?>"><?php p($l->t('Download folder (ZIP)')); ?></a></p>
 		<table class="otp-share-files">
 			<thead><tr><th><?php p($l->t('Name')); ?></th><th><?php p($l->t('Size')); ?></th></tr></thead>
 			<tbody>
 			<?php foreach (($_['entries'] ?? []) as $entry): ?>
 				<tr>
-					<td><?php if ($entry['isFolder']): ?>📁<?php else: ?>📄<?php endif; ?> <a href="<?php p($_['browseUrl'] . '?path=' . urlencode((string)$entry['path'])); ?>"><?php p($entry['name']); ?></a></td>
+					<td><?php if ($entry['isFolder']): ?>📁<?php else: ?>📄<?php endif; ?> <a href="<?php p($entry['url']); ?>"><?php p($entry['name']); ?></a></td>
 					<td><?php p($entry['size']); ?></td>
 				</tr>
 			<?php endforeach; ?>
